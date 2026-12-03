@@ -28,7 +28,12 @@ Only `//ctxweaver:skip` (line comment, lowercase name, no spaces) is a directive
 ctxweaver/
 ├── cmd/
 │   └── ctxweaver/              # CLI entry point
-│       └── main.go
+│       ├── main.go             # main, and the exit code
+│       ├── command.go          # Commands and global flags
+│       ├── weave.go            # apply and remove
+│       ├── init.go             # init
+│       ├── hook.go             # Pre and post hooks
+│       └── color.go            # Color helpers
 ├── pkg/
 │   ├── config/                 # YAML configuration
 │   │   ├── config.go           # Config parsing, carrier definitions
