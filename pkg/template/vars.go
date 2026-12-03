@@ -4,17 +4,14 @@ import (
 	"fmt"
 
 	"github.com/dave/dst"
-
-	"github.com/mpyw/ctxweaver/pkg/config"
 )
 
-// BuildVars constructs a Vars instance from AST nodes and carrier definition.
+// BuildVars constructs a Vars instance from AST nodes.
 // This function extracts all necessary information from the function declaration
 // and builds template variables that can be used for statement rendering.
-func BuildVars(df *dst.File, decl *dst.FuncDecl, pkgPath string, carrier config.CarrierDef, varName string) Vars {
+func BuildVars(df *dst.File, decl *dst.FuncDecl, pkgPath, paramName string) Vars {
 	vars := Vars{
-		Ctx:          carrier.BuildContextExpr(varName),
-		CtxVar:       varName,
+		CtxParam:     paramName,
 		PackageName:  df.Name.Name,
 		PackagePath:  pkgPath,
 		FuncBaseName: decl.Name.Name,

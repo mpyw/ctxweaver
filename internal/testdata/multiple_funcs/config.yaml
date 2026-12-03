@@ -1,5 +1,5 @@
 template: |
-  txn := newrelic.FromContext({{.Ctx}})
+  txn := newrelic.FromContext({{.CtxParam}})
   seg := txn.StartSegment({{.FuncName | quote}})
   defer seg.End()
 imports:

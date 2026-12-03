@@ -48,7 +48,7 @@ func newTestProcessor(t *testing.T, cfg testConfig, opts ...processor.Option) *p
 // defaultConfig returns the default newrelic template config.
 func defaultConfig() testConfig {
 	return testConfig{
-		Template: `defer newrelic.FromContext({{.Ctx}}).StartSegment({{.FuncName | quote}}).End()`,
+		Template: `defer newrelic.FromContext({{.CtxParam}}).StartSegment({{.FuncName | quote}}).End()`,
 		Imports:  []string{"github.com/newrelic/go-agent/v3/newrelic"},
 	}
 }
@@ -425,13 +425,23 @@ func TestWithCarriers_InvalidTemplate(t *testing.T) {
 	_, err := processor.WithCarriers([]config.CarrierDef{{
 		Package:  "net/http",
 		Type:     "Request",
-		Template: config.Template{Inline: "defer trace({{.Ctx}"},
+		Template: config.Template{Inline: "defer trace({{.CtxParam}"},
 	}})
 	if err == nil {
 		t.Fatal("WithCarriers() error = nil, want a parse error")
 	}
 	if !strings.Contains(err.Error(), "net/http.Request") {
 		t.Errorf("WithCarriers() error = %q, want it to name the carrier", err)
+	}
+}
+
+func TestWithCarriers_NoTemplate(t *testing.T) {
+	_, err := processor.WithCarriers([]config.CarrierDef{{
+		Package: "net/http",
+		Type:    "Request",
+	}})
+	if err == nil || !strings.Contains(err.Error(), "net/http.Request: template is required") {
+		t.Errorf("WithCarriers() error = %v, want it to require a template", err)
 	}
 }
 

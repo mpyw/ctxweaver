@@ -2,14 +2,13 @@
 # Copy this file to ctxweaver.yaml in your project root, and customize it.
 
 # Template for the statement to insert at the beginning of context-aware functions.
-# It is used for functions that take a context.Context, and for carriers below
-# that have no template of their own.
+# It is used for functions that take a context.Context. Each carrier below has a
+# template of its own.
 #
 # TIP: For Go text/template syntax guide, see: https://docs.gomplate.ca/syntax/
 #
 # Supports Go text/template syntax with the following variables:
-#   - {{.Ctx}}               : Expression to access context.Context (e.g., "ctx", "c.Request().Context()")
-#   - {{.CtxVar}}            : The variable name of the context carrier (e.g., "ctx", "c")
+#   - {{.CtxParam}}          : Name of the parameter that is the context or its carrier (e.g., "ctx", "r", "c")
 #   - {{.FuncName}}          : Function name, qualified with the package name (e.g., "pkg.Func", "pkg.(*Type).Method")
 #   - {{.FullFuncName}}      : Function name, qualified with the import path (e.g., "github.com/user/repo/pkg.Func")
 #   - {{.FuncBaseName}}      : Function name without package/receiver (e.g., "Func", "Method")
@@ -44,7 +43,7 @@
 #   - Method (pointer receiver):      "github.com/user/repo/service.(*UserService).GetByID"
 #
 # Can be specified as:
-#   - Inline string: template: "defer trace({{.Ctx}})"
+#   - Inline string: template: "defer trace({{.CtxParam}})"
 #   - File reference: template: { file: ./template.go.tmpl }
 #
 # The template fits on one line, because defer delays only the last call. Go
@@ -55,7 +54,7 @@
 # nothing. Use the New Relic integration for your framework to start the
 # transaction, and put it in the context.
 template: |
-  defer newrelic.FromContext({{.Ctx}}).StartSegment({{.FuncName | quote}}).End()
+  defer newrelic.FromContext({{.CtxParam}}).StartSegment({{.FuncName | quote}}).End()
 
 # Imports to add when the template is inserted.
 imports:
@@ -113,41 +112,47 @@ test: false
 #
 # Each carrier has:
 #   - package, type : The carrier type
-#   - accessor      : Appended to the variable to get its context.Context, as {{.Ctx}} (optional)
-#   - template      : The template for this carrier, in place of the top-level one (optional)
+#   - template      : The template for this carrier, in place of the top-level one.
+#                     It reads the context from the parameter, such as {{.CtxParam}}.Context()
 #
-# The template only reads the context, so every carrier uses it through
-# accessor. No carrier needs a template of its own.
+# The New Relic statement only reads the context, so each carrier template is
+# the top-level one with the carrier's way to get its context.
 carriers:
   # *http.Request (net/http)
   - package: net/http
     type: Request
-    accessor: .Context()
+    template: |
+      defer newrelic.FromContext({{.CtxParam}}.Context()).StartSegment({{.FuncName | quote}}).End()
 
   # echo.Context (github.com/labstack/echo/v4)
   - package: github.com/labstack/echo/v4
     type: Context
-    accessor: .Request().Context()
+    template: |
+      defer newrelic.FromContext({{.CtxParam}}.Request().Context()).StartSegment({{.FuncName | quote}}).End()
 
   # *gin.Context (github.com/gin-gonic/gin)
   - package: github.com/gin-gonic/gin
     type: Context
-    accessor: .Request.Context()
+    template: |
+      defer newrelic.FromContext({{.CtxParam}}.Request.Context()).StartSegment({{.FuncName | quote}}).End()
 
   # *fiber.Ctx (github.com/gofiber/fiber/v2)
   - package: github.com/gofiber/fiber/v2
     type: Ctx
-    accessor: .UserContext()
+    template: |
+      defer newrelic.FromContext({{.CtxParam}}.UserContext()).StartSegment({{.FuncName | quote}}).End()
 
   # *cobra.Command (github.com/spf13/cobra)
   - package: github.com/spf13/cobra
     type: Command
-    accessor: .Context()
+    template: |
+      defer newrelic.FromContext({{.CtxParam}}.Context()).StartSegment({{.FuncName | quote}}).End()
 
   # *cli.Context (github.com/urfave/cli/v2)
   - package: github.com/urfave/cli/v2
     type: Context
-    accessor: .Context
+    template: |
+      defer newrelic.FromContext({{.CtxParam}}.Context).StartSegment({{.FuncName | quote}}).End()
 
 # Shell commands to run before and after processing.
 # Use --no-hooks to skip hooks (useful for CI).

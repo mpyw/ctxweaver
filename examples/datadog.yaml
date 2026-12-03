@@ -2,14 +2,13 @@
 # Copy this file to ctxweaver.yaml in your project root, and customize it.
 
 # Template for the statement to insert at the beginning of context-aware functions.
-# It is used for functions that take a context.Context, and for carriers below
-# that have no template of their own.
+# It is used for functions that take a context.Context. Each carrier below has a
+# template of its own.
 #
 # TIP: For Go text/template syntax guide, see: https://docs.gomplate.ca/syntax/
 #
 # Supports Go text/template syntax with the following variables:
-#   - {{.Ctx}}               : Expression to access context.Context (e.g., "ctx", "c.Request().Context()")
-#   - {{.CtxVar}}            : The variable name of the context carrier (e.g., "ctx", "c")
+#   - {{.CtxParam}}          : Name of the parameter that is the context or its carrier (e.g., "ctx", "r", "c")
 #   - {{.FuncName}}          : Function name, qualified with the package name (e.g., "pkg.Func", "pkg.(*Type).Method")
 #   - {{.FullFuncName}}      : Function name, qualified with the import path (e.g., "github.com/user/repo/pkg.Func")
 #   - {{.FuncBaseName}}      : Function name without package/receiver (e.g., "Func", "Method")
@@ -44,14 +43,14 @@
 #   - Method (pointer receiver):      "github.com/user/repo/service.(*UserService).GetByID"
 #
 # Can be specified as:
-#   - Inline string: template: "defer trace({{.Ctx}})"
+#   - Inline string: template: "defer trace({{.CtxParam}})"
 #   - File reference: template: { file: ./template.go.tmpl }
 #
 # span, ctx := ... assigns the new context to the context.Context parameter, so
 # the functions it calls get the span. Options such as tracer.Tag(...) can be
 # added by hand after the name, in place of {{rest}}.
 template: |
-  span, {{.CtxVar}} := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  span, {{.CtxParam}} := tracer.StartSpanFromContext({{.CtxParam}}, {{.FuncName | quote}}{{rest}})
   defer span.Finish()
 
 # Imports to add when the template is inserted.
@@ -110,8 +109,8 @@ test: false
 #
 # Each carrier has:
 #   - package, type : The carrier type
-#   - accessor      : Appended to the variable to get its context.Context, as {{.Ctx}} (optional)
-#   - template      : The template for this carrier, in place of the top-level one (optional)
+#   - template      : The template for this carrier, in place of the top-level one.
+#                     It reads the context from the parameter, such as {{.CtxParam}}.Context()
 #
 # A carrier variable cannot take the new context by assignment, as its type is
 # not context.Context. So each template below declares a new ctx, and writes it
@@ -125,56 +124,50 @@ carriers:
   # *http.Request (net/http)
   - package: net/http
     type: Request
-    accessor: .Context()
     template: |
-      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      span, ctx := tracer.StartSpanFromContext({{.CtxParam}}.Context(), {{.FuncName | quote}}{{rest}})
       defer span.Finish()
-      {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
+      {{.CtxParam}} = {{.CtxParam}}.WithContext(ctx)
 
   # echo.Context (github.com/labstack/echo/v4)
   - package: github.com/labstack/echo/v4
     type: Context
-    accessor: .Request().Context()
     template: |
-      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      span, ctx := tracer.StartSpanFromContext({{.CtxParam}}.Request().Context(), {{.FuncName | quote}}{{rest}})
       defer span.Finish()
-      {{.CtxVar}}.SetRequest({{.CtxVar}}.Request().WithContext(ctx))
+      {{.CtxParam}}.SetRequest({{.CtxParam}}.Request().WithContext(ctx))
 
   # *gin.Context (github.com/gin-gonic/gin)
   - package: github.com/gin-gonic/gin
     type: Context
-    accessor: .Request.Context()
     template: |
-      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      span, ctx := tracer.StartSpanFromContext({{.CtxParam}}.Request.Context(), {{.FuncName | quote}}{{rest}})
       defer span.Finish()
-      {{.CtxVar}}.Request = {{.CtxVar}}.Request.WithContext(ctx)
+      {{.CtxParam}}.Request = {{.CtxParam}}.Request.WithContext(ctx)
 
   # *fiber.Ctx (github.com/gofiber/fiber/v2)
   - package: github.com/gofiber/fiber/v2
     type: Ctx
-    accessor: .UserContext()
     template: |
-      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      span, ctx := tracer.StartSpanFromContext({{.CtxParam}}.UserContext(), {{.FuncName | quote}}{{rest}})
       defer span.Finish()
-      {{.CtxVar}}.SetUserContext(ctx)
+      {{.CtxParam}}.SetUserContext(ctx)
 
   # *cobra.Command (github.com/spf13/cobra)
   - package: github.com/spf13/cobra
     type: Command
-    accessor: .Context()
     template: |
-      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      span, ctx := tracer.StartSpanFromContext({{.CtxParam}}.Context(), {{.FuncName | quote}}{{rest}})
       defer span.Finish()
-      {{.CtxVar}}.SetContext(ctx)
+      {{.CtxParam}}.SetContext(ctx)
 
   # *cli.Context (github.com/urfave/cli/v2)
   - package: github.com/urfave/cli/v2
     type: Context
-    accessor: .Context
     template: |
-      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      span, ctx := tracer.StartSpanFromContext({{.CtxParam}}.Context, {{.FuncName | quote}}{{rest}})
       defer span.Finish()
-      {{.CtxVar}}.Context = ctx
+      {{.CtxParam}}.Context = ctx
 
 # Shell commands to run before and after processing.
 # Use --no-hooks to skip hooks (useful for CI).

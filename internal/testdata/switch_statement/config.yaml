@@ -1,5 +1,5 @@
 template: |
-  switch txn := newrelic.FromContext({{.Ctx}}); {
+  switch txn := newrelic.FromContext({{.CtxParam}}); {
   case txn != nil:
   	defer txn.StartSegment({{.FuncName | quote}}).End()
   }

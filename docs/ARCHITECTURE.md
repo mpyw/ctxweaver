@@ -91,7 +91,7 @@ pkgs, err := packages.Load(cfg, patterns...)
 **Structure**:
 ```yaml
 template: |
-  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  {{.CtxParam}}, span := tracer.Start({{.CtxParam}}, {{.FuncName | quote}}{{rest}})
   defer span.End()
 # Or load from file:
 # template:
@@ -127,35 +127,34 @@ functions:
 carriers:
   - package: net/http
     type: Request
-    accessor: .Context()
-    template: |           # Optional: in place of the top-level template
-      ctx, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+    template: |           # Required: in place of the top-level template
+      ctx, span := tracer.Start({{.CtxParam}}.Context(), {{.FuncName | quote}}{{rest}})
       defer span.End()
-      {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
+      {{.CtxParam}} = {{.CtxParam}}.WithContext(ctx)
 
 test: false
 ```
 
 ### 4. context.Context Is the Only Built-in Carrier
 
-**Decision**: Build in `context.Context` only. Every other carrier comes from the config, with an optional template of its own.
+**Decision**: Build in `context.Context` only. Every other carrier comes from the config, with a template of its own.
 
 **Rationale**:
 - Whether a carrier needs the new context written back depends on the tracing library as well as the carrier. New Relic only reads the context. OpenTelemetry, Datadog and Laravel Go return a new one.
-- A template such as `{{.CtxVar}}, span := ...Start({{.Ctx}}, ...)` does not compile for a carrier that is not a `context.Context`. Built-in carriers turned it into broken handlers, with no config of the user's to fix.
+- A template such as `{{.CtxParam}}, span := ...Start({{.CtxParam}}, ...)` does not compile for a carrier that is not a `context.Context`. Built-in carriers turned it into broken handlers, with no config of the user's to fix.
 - The write-back differs per framework, and some of them mutate state the framework shares. That choice belongs in the user's config, where it is visible.
 
 **Rejected**:
-- Built-in carriers with an embedded `carriers.yaml`, toggled by `carriers.default`. They only knew the accessor, which is not enough for libraries that return a new context.
+- Built-in carriers with an embedded `carriers.yaml`, toggled by `carriers.default`. They only knew how to read the context, which is not enough for libraries that return a new context.
 - A write-back expression on each carrier. The write-back depends on the tracing library too, so it belongs in the template.
 
-**Kept**: `accessor`. It lets one template that only reads the context, such as New Relic's, serve every carrier.
+- An `accessor` on each carrier, appended to the parameter to read the context as `{{.Ctx}}`. It was removed for the same reason: the template already spells out how to reach the context when it writes it back, so the accessor split one carrier's shape across two fields. It let one top-level template that only reads the context, such as New Relic's, serve every carrier, but that saved only a line per carrier.
 
 ### 5. Per-Carrier Templates
 
-**Decision**: A carrier may set `template`, used in place of the top-level `template` for the functions it matches.
+**Decision**: A carrier must set `template`, used in place of the top-level `template` for the functions it matches. The top-level template is for `context.Context` only, and `{{.CtxParam}}` is always the parameter itself.
 
-**Implementation**: `processor.WithCarriers` registers the carriers and parses their templates when the processor is built, so a bad template fails before any file is read.
+**Implementation**: The schema requires `template` on each carrier. `processor.WithCarriers` registers the carriers and parses their templates when the processor is built, so a missing or bad template fails before any file is read.
 
 ### 6. Template Union Type
 
@@ -171,7 +170,7 @@ test: false
 ```yaml
 # Inline string
 template: |
-  defer trace({{.Ctx}})
+  defer trace({{.CtxParam}})
 
 # File reference
 template:
@@ -296,8 +295,7 @@ Future work could generalize this.
 
 | Variable | Source | Example |
 |----------|--------|---------|
-| `Ctx` | carrier.BuildContextExpr(varName) | `ctx`, `c.Request().Context()` |
-| `CtxVar` | param.Names[0].Name | `ctx`, `c` |
+| `CtxParam` | param.Names[0].Name | `ctx`, `r`, `c` |
 | `FuncName` | naming logic | `pkg.(*Service).Method` |
 | `FullFuncName` | naming logic, with pkg.PkgPath | `github.com/example/myapp/pkg.(*Service).Method` |
 | `PackageName` | df.Name.Name | `service` |

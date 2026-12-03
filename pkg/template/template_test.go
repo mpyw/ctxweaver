@@ -14,20 +14,20 @@ func TestParse(t *testing.T) {
 		wantErr bool
 	}{
 		"simple template": {
-			input: `defer trace({{.Ctx}})`,
+			input: `defer trace({{.CtxParam}})`,
 		},
 		"with quote function": {
-			input: `defer trace({{.Ctx}}, {{.FuncName | quote}})`,
+			input: `defer trace({{.CtxParam}}, {{.FuncName | quote}})`,
 		},
 		"with backtick function": {
-			input: `defer trace({{.Ctx}}, {{.FuncName | backtick}})`,
+			input: `defer trace({{.CtxParam}}, {{.FuncName | backtick}})`,
 		},
 		"multiline": {
-			input: `ctx, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}})
+			input: `ctx, span := tracer.Start({{.CtxParam}}, {{.FuncName | quote}})
 defer span.End()`,
 		},
 		"invalid template": {
-			input:   `defer trace({{.Ctx}`,
+			input:   `defer trace({{.CtxParam}`,
 			wantErr: true,
 		},
 	}
@@ -53,37 +53,36 @@ func TestTemplate_Render(t *testing.T) {
 		want string
 	}{
 		"simple context": {
-			tmpl: `defer trace({{.Ctx}})`,
-			vars: template.Vars{Ctx: "ctx"},
+			tmpl: `defer trace({{.CtxParam}})`,
+			vars: template.Vars{CtxParam: "ctx"},
 			want: `defer trace(ctx)`,
 		},
-		"echo context with accessor": {
-			tmpl: `defer trace({{.Ctx}})`,
-			vars: template.Vars{Ctx: "c.Request().Context()"},
+		"carrier parameter": {
+			tmpl: `defer trace({{.CtxParam}}.Request().Context())`,
+			vars: template.Vars{CtxParam: "c"},
 			want: `defer trace(c.Request().Context())`,
 		},
 		"with quoted func name": {
-			tmpl: `defer newrelic.FromContext({{.Ctx}}).StartSegment({{.FuncName | quote}}).End()`,
+			tmpl: `defer newrelic.FromContext({{.CtxParam}}).StartSegment({{.FuncName | quote}}).End()`,
 			vars: template.Vars{
-				Ctx:      "ctx",
+				CtxParam: "ctx",
 				FuncName: "pkg.(*Service).Method",
 			},
 			want: `defer newrelic.FromContext(ctx).StartSegment("pkg.(*Service).Method").End()`,
 		},
 		"with backtick func name": {
-			tmpl: `defer trace({{.Ctx}}, {{.FuncName | backtick}})`,
+			tmpl: `defer trace({{.CtxParam}}, {{.FuncName | backtick}})`,
 			vars: template.Vars{
-				Ctx:      "ctx",
+				CtxParam: "ctx",
 				FuncName: "pkg.Func",
 			},
 			want: "defer trace(ctx, `pkg.Func`)",
 		},
 		"all variables": {
 			tmpl: `// {{.FuncName}} in {{.PackagePath}}
-defer trace({{.Ctx}}, {{.FuncBaseName | quote}})`,
+defer trace({{.CtxParam}}, {{.FuncBaseName | quote}})`,
 			vars: template.Vars{
-				Ctx:          "ctx",
-				CtxVar:       "ctx",
+				CtxParam:     "ctx",
 				FuncName:     "myapp.(*Service).Process",
 				PackageName:  "myapp",
 				PackagePath:  "github.com/example/myapp",
@@ -97,9 +96,9 @@ defer trace(ctx, "Process")`,
 		},
 		"conditional method": {
 			tmpl: `{{if .IsMethod}}// method on {{.ReceiverType}}{{else}}// function{{end}}
-defer trace({{.Ctx}})`,
+defer trace({{.CtxParam}})`,
 			vars: template.Vars{
-				Ctx:          "ctx",
+				CtxParam:     "ctx",
 				IsMethod:     true,
 				ReceiverType: "Handler",
 			},
@@ -108,9 +107,9 @@ defer trace(ctx)`,
 		},
 		"conditional function": {
 			tmpl: `{{if .IsMethod}}// method{{else}}// function{{end}}
-defer trace({{.Ctx}})`,
+defer trace({{.CtxParam}})`,
 			vars: template.Vars{
-				Ctx:      "ctx",
+				CtxParam: "ctx",
 				IsMethod: false,
 			},
 			want: `// function
@@ -118,9 +117,9 @@ defer trace(ctx)`,
 		},
 		"generic receiver": {
 			tmpl: `{{if .IsGenericReceiver}}// generic type{{end}}
-defer trace({{.Ctx}}, {{.FuncName | quote}})`,
+defer trace({{.CtxParam}}, {{.FuncName | quote}})`,
 			vars: template.Vars{
-				Ctx:               "ctx",
+				CtxParam:          "ctx",
 				FuncName:          "pkg.(*Container[...]).Process",
 				ReceiverType:      "Container",
 				IsMethod:          true,
@@ -132,9 +131,9 @@ defer trace(ctx, "pkg.(*Container[...]).Process")`,
 		},
 		"generic function": {
 			tmpl: `{{if .IsGenericFunc}}// generic func{{end}}
-defer trace({{.Ctx}}, {{.FuncName | quote}})`,
+defer trace({{.CtxParam}}, {{.FuncName | quote}})`,
 			vars: template.Vars{
-				Ctx:           "ctx",
+				CtxParam:      "ctx",
 				FuncName:      "pkg.Transform[...]",
 				FuncBaseName:  "Transform",
 				IsGenericFunc: true,
@@ -176,7 +175,7 @@ defer trace(ctx, "pkg.Transform[...]")`,
 func TestTemplate_Raw(t *testing.T) {
 	t.Parallel()
 
-	raw := `defer trace({{.Ctx}})`
+	raw := `defer trace({{.CtxParam}})`
 	tmpl := template.MustParse(raw)
 
 	if tmpl.Raw() != raw {

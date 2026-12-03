@@ -12,7 +12,7 @@ type CarrierRegistry struct {
 
 // NewCarrierRegistry creates a registry that holds context.Context, the only
 // built-in carrier. Every other carrier comes from the config, as its
-// accessor and template depend on the tracing library.
+// template depends on the tracing library.
 func NewCarrierRegistry() *CarrierRegistry {
 	r := &CarrierRegistry{
 		carriers: make(map[string]CarrierDef),

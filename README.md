@@ -119,7 +119,7 @@ ctxweaver uses a YAML configuration file. Create `ctxweaver.yaml` in your projec
 ```yaml
 # ctxweaver.yaml
 template: |
-  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  {{.CtxParam}}, span := tracer.Start({{.CtxParam}}, {{.FuncName | quote}}{{rest}})
   defer span.End()
 
 package_files:
@@ -139,7 +139,7 @@ packages:
 ```yaml
 # ctxweaver.yaml
 template: |
-  defer newrelic.FromContext({{.Ctx}}).StartSegment({{.FuncName | quote}}).End()
+  defer newrelic.FromContext({{.CtxParam}}).StartSegment({{.FuncName | quote}}).End()
 
 imports:
   - github.com/newrelic/go-agent/v3/newrelic
@@ -335,8 +335,7 @@ ctxweaver --no-hooks ./...
 
 | Variable | Type | Description |
 |----------|------|-------------|
-| `{{.Ctx}}` | `string` | Expression to access `context.Context` |
-| `{{.CtxVar}}` | `string` | Name of the context parameter variable |
+| `{{.CtxParam}}` | `string` | Name of the parameter that is the `context.Context` or its carrier (e.g., `ctx`, `r`) |
 | `{{.FuncName}}` | `string` | Function name, qualified with the package name |
 | `{{.FullFuncName}}` | `string` | Function name, qualified with the import path |
 | `{{.PackageName}}` | `string` | Package name |
@@ -395,7 +394,7 @@ Some tracing APIs take attributes after the span name. Put `{{rest}}` right afte
 
 ```yaml
 template: |
-  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  {{.CtxParam}}, span := tracer.Start({{.CtxParam}}, {{.FuncName | quote}}{{rest}})
   defer span.End()
 ```
 
@@ -446,7 +445,7 @@ template: |
   {{- else -}}
     {{- $name = printf "%s.%s" .PackageName $base -}}
   {{- end -}}
-  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{$name | quote}})
+  {{.CtxParam}}, span := tracer.Start({{.CtxParam}}, {{$name | quote}})
   defer span.End()
 ```
 
@@ -470,36 +469,37 @@ A carrier is a parameter type that holds a `context.Context`. ctxweaver weaves a
 carriers:
   - package: net/http
     type: Request
-    accessor: .Context()
     template: |
-      ctx, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      ctx, span := tracer.Start({{.CtxParam}}.Context(), {{.FuncName | quote}}{{rest}})
       defer span.End()
-      {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
+      {{.CtxParam}} = {{.CtxParam}}.WithContext(ctx)
 ```
 
 | Field | Type | Required | Description |
 |-------|------|:--------:|-------------|
 | `package` | `string` | ✅ | Import path of the package containing the type |
 | `type` | `string` | ✅ | Name of the type |
-| `accessor` | `string` | | Appended to the variable to get its `context.Context`, as `{{.Ctx}}` (e.g., `.Context()`) |
-| `template` | `string \| {file: string}` | | Template for this carrier, in place of the top-level `template` |
+| `template` | `string \| {file: string}` | ✅ | Template for this carrier, in place of the top-level `template` |
 
-A carrier needs its own template when the top-level one assigns to `{{.CtxVar}}`. The OpenTelemetry template does: `r, span := ...Start(r.Context(), ...)` would assign a `context.Context` to a `*http.Request`, which does not compile. The carrier template above declares a new `ctx` instead, and writes it back to `r`. The functions called after it then get the span.
+The top-level template is used only for `context.Context`. In a carrier template, `{{.CtxParam}}` is the carrier, so the template gets the context from it, as `{{.CtxParam}}.Context()` above.
 
-A template that only reads the context needs no carrier template. The New Relic template works for every carrier through `accessor` alone:
+A template that returns a new context must also write it back. `r, span := ...Start(r.Context(), ...)` would assign a `context.Context` to a `*http.Request`, which does not compile. The carrier template above declares a new `ctx` instead, and writes it back to `r`. The functions called after it then get the span.
+
+A template that only reads the context, such as New Relic's, needs no write-back:
 
 ```yaml
 carriers:
   - package: net/http
     type: Request
-    accessor: .Context()
+    template: |
+      defer newrelic.FromContext({{.CtxParam}}.Context()).StartSegment({{.FuncName | quote}}).End()
 ```
 
 [`examples/otel.yaml`](./examples/otel.yaml) has an OpenTelemetry carrier for each of these frameworks. [`examples/datadog.yaml`](./examples/datadog.yaml) writes back the same way:
 
 <table>
 <thead>
-<tr><th>Carrier</th><th>Context, as <code>accessor</code> gives it</th><th>Written back with</th></tr>
+<tr><th>Carrier</th><th>Context</th><th>Written back with</th></tr>
 </thead>
 <tbody>
 <tr>

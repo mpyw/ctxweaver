@@ -68,7 +68,7 @@ packages:
 	t.Run("invalid carrier template", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -94,7 +94,7 @@ carriers:
 	t.Run("invalid package file template", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -118,7 +118,7 @@ package_files:
 	t.Run("successful run with patterns from config", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -160,7 +160,7 @@ func Foo(ctx context.Context) {
 	t.Run("successful run with dry-run and verbose", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -200,7 +200,7 @@ func Foo(ctx context.Context) {
 	t.Run("successful run with remove mode", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -243,7 +243,7 @@ func Foo(ctx context.Context) {
 	t.Run("with post hooks", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -274,7 +274,7 @@ hooks:
 	t.Run("with pre hooks (no-hooks flag)", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -305,7 +305,7 @@ hooks:
 	t.Run("pre hook failure", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -339,7 +339,7 @@ hooks:
 	t.Run("post hook failure", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -373,7 +373,7 @@ hooks:
 	t.Run("test flag override", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -402,7 +402,7 @@ test: false
 	t.Run("with custom carriers", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -410,7 +410,7 @@ packages:
 carriers:
   - package: "net/http"
     type: "Request"
-    accessor: ".Context()"
+    template: "defer trace({{.CtxParam}}.Context())"
 `
 		if err := os.WriteFile(configPath, []byte(config), 0o644); err != nil {
 			t.Fatalf("failed to write config: %v", err)
@@ -449,7 +449,7 @@ func Handler(r *http.Request) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 		// Config without packages.patterns - should error
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns: []
@@ -476,7 +476,7 @@ packages:
 	t.Run("non-silent output", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -520,7 +520,7 @@ func Foo(ctx context.Context) {
 func TestRun_PackageWithSyntaxError(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-	config := `template: "defer trace({{.Ctx}})"
+	config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -564,7 +564,7 @@ func Foo(ctx context.Context) {
 func TestRun_PackageWithTypeError(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-	config := `template: "defer trace({{.Ctx}})"
+	config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -669,7 +669,7 @@ func helper(ctx context.Context) {
 			dir := t.TempDir()
 			files := map[string]string{
 				"go.mod":         "module test\n\ngo 1.21\n",
-				"ctxweaver.yaml": fmt.Sprintf("template: \"defer trace({{.Ctx}})\"\ntest: %v\npackages:\n  patterns:\n    - ./...\n", tt.test),
+				"ctxweaver.yaml": fmt.Sprintf("template: \"defer trace({{.CtxParam}})\"\ntest: %v\npackages:\n  patterns:\n    - ./...\n", tt.test),
 				"test.go":        src,
 				"test_test.go":   testSrc,
 			}

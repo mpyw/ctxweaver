@@ -67,7 +67,7 @@ Testdata cases can override the default configuration by providing `config.yaml`
 
 ```yaml
 template: |
-  ctx, span := otel.Tracer("").Start({{.Ctx}}, {{.FuncName | quote}})
+  ctx, span := otel.Tracer("").Start({{.CtxParam}}, {{.FuncName | quote}})
   defer span.End()
 imports:
   - "go.opentelemetry.io/otel"

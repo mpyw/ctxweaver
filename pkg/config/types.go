@@ -13,22 +13,17 @@ import (
 
 // CarrierDef defines a context carrier type.
 type CarrierDef struct {
-	Package  string `yaml:"package" json:"package"`
-	Type     string `yaml:"type" json:"type"`
-	Accessor string `yaml:"accessor" json:"accessor,omitempty"`
-	// Template, when set, is used for this carrier in place of the top-level
-	// template.
-	Template Template `yaml:"template" json:"template,omitzero"`
+	Package string `yaml:"package" json:"package"`
+	Type    string `yaml:"type" json:"type"`
+	// Template is used for the functions this carrier matches, in place of the
+	// top-level template. It reads the context from the parameter itself, such
+	// as {{.CtxParam}}.Context().
+	Template Template `yaml:"template" json:"template"`
 }
 
 // Key identifies the carrier's type as "package.Type".
 func (c CarrierDef) Key() string {
 	return c.Package + "." + c.Type
-}
-
-// BuildContextExpr builds the expression to access context.Context from a variable.
-func (c CarrierDef) BuildContextExpr(varName string) string {
-	return varName + c.Accessor
 }
 
 // PackageFile defines a file that ctxweaver writes into each package that

@@ -7,7 +7,7 @@
   "properties": {
     "template": {
       "$ref": "#/$defs/template",
-      "description": "Go template for the statement to insert. Supports variables like {{.Ctx}}, {{.FuncName}}, etc."
+      "description": "Go template for the statement to insert. Supports variables like {{.CtxParam}}, {{.FuncName}}, etc."
     },
     "imports": {
       "type": "array",
@@ -129,16 +129,12 @@
           "type": "string",
           "description": "Name of the type"
         },
-        "accessor": {
-          "type": "string",
-          "description": "Expression appended to the variable to get its context.Context, as {{.Ctx}} (e.g., '.Context()', '.Request.Context()')"
-        },
         "template": {
           "$ref": "#/$defs/template",
-          "description": "Go template for this carrier, used in place of the top-level template"
+          "description": "Go template for this carrier, used in place of the top-level template. It reads the context from the parameter, such as {{.CtxParam}}.Context()"
         }
       },
-      "required": ["package", "type"],
+      "required": ["package", "type", "template"],
       "additionalProperties": false
     },
     "package_file": {

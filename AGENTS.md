@@ -9,7 +9,7 @@ Guidance for contributors and coding agents working in this repository.
 ### Key Features
 
 - **Template-based insertion**: Fully customizable via Go templates
-- **Context carrier detection**: Recognizes `context.Context`, and other types declared in the config, each with an optional template of its own
+- **Context carrier detection**: Recognizes `context.Context`, and other types declared in the config, each with a template of its own
 - **Package filtering**: Filter packages by patterns and regex (only/omit)
 - **Package files**: Writes a file, such as one that declares a package-level tracer, into each package that holds the woven statement
 - **Function filtering**: Filter functions by type, scope, and regex patterns
@@ -77,7 +77,7 @@ ctxweaver/
 ```
 1. Load config (YAML)
 2. Parse template
-3. Create carrier registry (context.Context + configured carriers, with their templates)
+3. Create carrier registry (context.Context + configured carriers, each with its template)
 4. Compile regex patterns (packages.regexps, functions.regexps)
 5. packages.Load(patterns)
 6. For each package:
@@ -148,8 +148,7 @@ Validate config changes with `goreleaser check`, and dry-run with `goreleaser re
 
 | Variable | Description |
 |----------|-------------|
-| `Ctx` | Expression to access `context.Context` (e.g., `ctx`, `c.Request().Context()`) |
-| `CtxVar` | Context parameter variable name |
+| `CtxParam` | Name of the parameter that is the `context.Context` or its carrier (e.g., `ctx`, `r`) |
 | `FuncName` | Function name, qualified with the package name (e.g., `pkg.(*Service).Method`) |
 | `FullFuncName` | Function name, qualified with the import path (e.g., `github.com/example/myapp/pkg.(*Service).Method`) |
 | `PackageName` | Package name |

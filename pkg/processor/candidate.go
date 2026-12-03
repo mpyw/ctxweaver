@@ -100,7 +100,7 @@ func (p *Processor) collectCandidates(df *dst.File) []funcCandidate {
 // is frozen. It reports whether the body changed, and whether it holds the
 // statement afterwards.
 func (p *Processor) processCandidate(c funcCandidate, df *dst.File, pkgPath string) (modified, holds bool, err error) {
-	vars := template.BuildVars(df, c.decl, pkgPath, c.match.Carrier, c.match.VarName)
+	vars := template.BuildVars(df, c.decl, pkgPath, c.match.VarName)
 
 	tmpl := p.tmpl
 	if t, ok := p.carrierTmpls[c.match.Carrier.Key()]; ok {

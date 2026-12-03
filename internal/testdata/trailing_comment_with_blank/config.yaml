@@ -1,5 +1,5 @@
 template: |
-  defer trace({{.Ctx}})
+  defer trace({{.CtxParam}})
 
   // trailing comment after blank line
 imports: []

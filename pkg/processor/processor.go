@@ -106,8 +106,8 @@ func (f *FuncFilter) Match(funcName string, isMethod, isExported bool) bool {
 type Processor struct {
 	registry *config.CarrierRegistry
 	tmpl     *template.Template
-	// carrierTmpls holds the templates of carriers that have their own, keyed
-	// by config.CarrierDef.Key.
+	// carrierTmpls holds the template of each configured carrier, keyed by
+	// config.CarrierDef.Key. context.Context uses tmpl.
 	carrierTmpls map[string]*template.Template
 	imports      []string
 	packageFiles []*packageFile  // Written into each package that holds the statement
@@ -150,14 +150,14 @@ func WithRemove(remove bool) Option {
 	}
 }
 
-// WithCarriers registers each carrier, and uses its own template, where it has
-// one, for the functions it matches. It fails when a
-// template cannot be read or parsed.
+// WithCarriers registers each carrier, and uses its template for the functions
+// it matches. It fails when a carrier has no template, or when a template
+// cannot be read or parsed.
 func WithCarriers(carriers []config.CarrierDef) (Option, error) {
 	tmpls := make(map[string]*template.Template)
 	for _, c := range carriers {
 		if !c.Template.IsSet() {
-			continue
+			return nil, fmt.Errorf("carrier %s: template is required", c.Key())
 		}
 		content, err := c.Template.Content()
 		if err != nil {
