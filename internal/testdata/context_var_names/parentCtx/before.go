@@ -5,6 +5,5 @@ import (
 )
 
 func Foo(parentCtx context.Context) error {
-
 	return nil
 }

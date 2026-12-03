@@ -9,7 +9,6 @@ type Wrapper[T any] struct {
 }
 
 func (w Wrapper[T]) Get(ctx context.Context) T {
-
 	// return the inner value
 	return w.inner
 }

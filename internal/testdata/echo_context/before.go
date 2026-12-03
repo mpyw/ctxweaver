@@ -5,14 +5,12 @@ import (
 )
 
 func GetUser(c echo.Context) error {
-
 	id := c.Param("id")
 	_ = id
 	return nil
 }
 
 func CreateUser(c echo.Context) error {
-
 	// create user
 	return nil
 }
