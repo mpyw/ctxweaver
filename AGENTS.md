@@ -142,7 +142,8 @@ Validate config changes with `goreleaser check`, and dry-run with `goreleaser re
 |----------|-------------|
 | `Ctx` | Expression to access `context.Context` (e.g., `ctx`, `c.Request().Context()`) |
 | `CtxVar` | Context parameter variable name |
-| `FuncName` | Fully qualified function name |
+| `FuncName` | Function name, qualified with the package name (e.g., `pkg.(*Service).Method`) |
+| `FullFuncName` | Function name, qualified with the import path (e.g., `github.com/example/myapp/pkg.(*Service).Method`) |
 | `PackageName` | Package name |
 | `PackagePath` | Full import path |
 | `FuncBaseName` | Function name without package/receiver |

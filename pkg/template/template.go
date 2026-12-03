@@ -19,8 +19,11 @@ type Vars struct {
 	Ctx string
 	// CtxVar is the name of the context parameter variable (e.g., "ctx", "c")
 	CtxVar string
-	// FuncName is the fully qualified function name (e.g., "(*pkg.Service).Method")
+	// FuncName is the function name qualified with the package name (e.g., "pkg.(*Service).Method")
 	FuncName string
+	// FullFuncName is the function name qualified with the import path
+	// (e.g., "github.com/example/myapp/pkg.(*Service).Method")
+	FullFuncName string
 	// PackageName is the package name (e.g., "service")
 	PackageName string
 	// PackagePath is the full import path (e.g., "github.com/example/myapp/pkg/service")

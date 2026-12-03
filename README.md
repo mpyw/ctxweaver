@@ -279,7 +279,8 @@ ctxweaver -no-hooks ./...
 |----------|------|-------------|
 | `{{.Ctx}}` | `string` | Expression to access `context.Context` |
 | `{{.CtxVar}}` | `string` | Name of the context parameter variable |
-| `{{.FuncName}}` | `string` | Fully qualified function name |
+| `{{.FuncName}}` | `string` | Function name, qualified with the package name |
+| `{{.FullFuncName}}` | `string` | Function name, qualified with the import path |
 | `{{.PackageName}}` | `string` | Package name |
 | `{{.PackagePath}}` | `string` | Full import path of the package |
 | `{{.FuncBaseName}}` | `string` | Function name without package/receiver |
@@ -292,7 +293,12 @@ ctxweaver -no-hooks ./...
 
 ### FuncName Format
 
-`{{.FuncName}}` provides a fully qualified function name in the following format, mirroring how the Go runtime prints functions in stack traces: type arguments are collapsed to `[...]`, and a generic method (Go 1.27+) carries its own `[...]` independently of its receiver.
+`{{.FuncName}}` and `{{.FullFuncName}}` write the receiver and type parameters as Go stack traces do:
+
+- Type arguments are collapsed to `[...]`.
+- A generic method (Go 1.27+) carries its own `[...]`, apart from its receiver.
+
+`{{.FuncName}}` starts with the package name. `{{.FullFuncName}}` starts with the import path instead, such as `github.com/example/myapp/service.CreateUser`.
 
 | Type | Format | Example |
 |------|--------|---------|
@@ -305,6 +311,17 @@ ctxweaver -no-hooks ./...
 | Method on generic type (pointer) | `pkg.(*Type[...]).Method` | `service.(*Container[...]).Get` |
 | Method on generic type (value) | `pkg.Type[...].Method` | `service.Wrapper[...].Unwrap` |
 | Generic method on generic type | `pkg.Type[...].Method[...]` | `service.Container[...].Map[...]` |
+
+> [!TIP]
+> Use `{{.FullFuncName}}` when two packages share a name. For example, `admin/users.List` and `api/users.List` both give `users.List` as `{{.FuncName}}`.
+
+> [!NOTE]
+> `{{.FullFuncName}}` always starts with the import path. Go stack traces differ from it in two cases:
+>
+> | Package | `{{.FullFuncName}}` | Go stack trace |
+> |---------|---------------------|----------------|
+> | `package main` | `example.com/app.F` | `main.F` |
+> | A dot in the last path element | `example.com/app/yaml.v3.(*T).M` | `example.com/app/yaml%2ev3.(*T).M` |
 
 ### Built-in Functions
 
@@ -393,7 +410,7 @@ imports:
 
 This gives you full control over the naming format. Available variables for building custom names:
 - `{{.PackageName}}` - Package name (e.g., `service`)
-- `{{.PackagePath}}` - Full import path (e.g., `github.com/example/myapp/pkg/service`)
+- `{{.PackagePath}}` - Full import path (e.g., `github.com/example/myapp/pkg/service`). Use it in place of `.PackageName` above to replicate `{{.FullFuncName}}`
 - `{{.ReceiverType}}` - Receiver type name without generics (e.g., `UserService`, `Container`)
 - `{{.FuncBaseName}}` - Function/method name (e.g., `GetByID`)
 - `{{.IsMethod}}` - `true` if method, `false` if function

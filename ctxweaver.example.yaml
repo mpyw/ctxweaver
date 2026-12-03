@@ -8,7 +8,8 @@
 # Supports Go text/template syntax with the following variables:
 #   - {{.Ctx}}               : Expression to access context.Context (e.g., "ctx", "c.Request().Context()")
 #   - {{.CtxVar}}            : The variable name of the context carrier (e.g., "ctx", "c")
-#   - {{.FuncName}}          : Fully qualified function name (e.g., "pkg.Func", "pkg.(*Type).Method")
+#   - {{.FuncName}}          : Function name, qualified with the package name (e.g., "pkg.Func", "pkg.(*Type).Method")
+#   - {{.FullFuncName}}      : Function name, qualified with the import path (e.g., "github.com/user/repo/pkg.Func")
 #   - {{.FuncBaseName}}      : Function name without package/receiver (e.g., "Func", "Method")
 #   - {{.PackageName}}       : Package name (e.g., "pkg")
 #   - {{.PackagePath}}       : Full package path (e.g., "github.com/user/repo/pkg")
@@ -33,6 +34,10 @@
 #   - Method on generic type (ptr):   "service.(*Container[...]).Get"
 #   - Method on generic type (value): "service.Wrapper[...].Unwrap"
 #   - Generic method on generic type: "service.Container[...].Map[...]"
+#
+# FullFuncName starts with the import path instead of the package name:
+#   - Function:                       "github.com/user/repo/service.CreateUser"
+#   - Method (pointer receiver):      "github.com/user/repo/service.(*UserService).GetByID"
 #
 # Can be specified as:
 #   - Inline string: template: "defer trace({{.Ctx}})"
