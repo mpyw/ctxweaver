@@ -401,6 +401,33 @@ packages:
 		}
 	})
 
+	t.Run("invalid carrier template", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
+		config := `template: "defer trace({{.Ctx}})"
+imports: []
+packages:
+  patterns:
+    - ./...
+carriers:
+  - package: net/http
+    type: Request
+    template: "defer trace({{.Invalid"
+`
+		if err := os.WriteFile(configPath, []byte(config), 0o644); err != nil {
+			t.Fatalf("failed to write config: %v", err)
+		}
+
+		setup("-config", configPath, "-silent")
+		err := run()
+		if err == nil {
+			t.Fatal("expected error for invalid carrier template")
+		}
+		if !strings.Contains(err.Error(), "failed to load carriers") || !strings.Contains(err.Error(), "net/http.Request") {
+			t.Errorf("unexpected error: %v", err)
+		}
+	})
+
 	t.Run("successful run with patterns from config", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
