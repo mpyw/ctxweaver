@@ -99,10 +99,10 @@ func (p *Processor) Process(patterns []string) (*ProcessResult, error) {
 				result.Errors = append(result.Errors, fmt.Errorf("%s: %w", filename, err))
 				continue
 			}
-			// The package file goes first. goimports would otherwise
-			// resolve a name it declares, such as tracer, to some package
+			// The package files go first. goimports would otherwise
+			// resolve a name they declare, such as tracer, to some package
 			// of that name.
-			if p.packageFile != nil {
+			if len(p.packageFiles) > 0 {
 				p.packageFileNote(dirs, pkg, filename, holds, result)
 			}
 			if woven == nil {
@@ -120,7 +120,7 @@ func (p *Processor) Process(patterns []string) (*ProcessResult, error) {
 		}
 	}
 
-	if p.packageFile != nil {
+	if len(p.packageFiles) > 0 {
 		p.packageFileFinish(dirs, result)
 	}
 

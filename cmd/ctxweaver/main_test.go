@@ -435,9 +435,9 @@ carriers:
 packages:
   patterns:
     - ./...
-package_file:
-  filename: tracer.go
-  template: "var tracer = {{.Invalid"
+package_files:
+  - filename: tracer.go
+    template: "var tracer = {{.Invalid"
 `
 		if err := os.WriteFile(configPath, []byte(config), 0o644); err != nil {
 			t.Fatalf("failed to write config: %v", err)
@@ -448,7 +448,7 @@ package_file:
 		if err == nil {
 			t.Fatal("expected error for invalid package file template")
 		}
-		if !strings.Contains(err.Error(), "failed to load package file") {
+		if !strings.Contains(err.Error(), "failed to load package files") {
 			t.Errorf("unexpected error: %v", err)
 		}
 	})

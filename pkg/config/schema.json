@@ -16,9 +16,12 @@
       },
       "description": "Import paths to add when the template is inserted"
     },
-    "package_file": {
-      "$ref": "#/$defs/package_file",
-      "description": "A file written into each package that holds the woven statement, such as one that declares a package-level tracer"
+    "package_files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/package_file"
+      },
+      "description": "Files written into each package that holds the woven statement, such as one that declares a package-level tracer"
     },
     "packages": {
       "$ref": "#/$defs/packages",
@@ -144,15 +147,12 @@
         "filename": {
           "type": "string",
           "pattern": "^[^/\\\\]+\\.go$",
-          "not": {
-            "pattern": "_test\\.go$"
-          },
-          "description": "Name of the file written into the package (e.g., 'tracer.go')"
+          "description": "Name of the file (e.g., 'tracer.go'). A name ending in _test.go is compiled only into tests"
         },
-        "test_filename": {
-          "type": "string",
-          "pattern": "^[^/\\\\]+_test\\.go$",
-          "description": "Name of the file written for an external test package (e.g., 'tracer_test.go'). Without it, no file is written for one"
+        "external_test_package": {
+          "type": "boolean",
+          "default": false,
+          "description": "Put the file in the external test package, whose name ends in _test. The filename must then end in _test.go"
         },
         "template": {
           "$ref": "#/$defs/template",
@@ -167,6 +167,21 @@
         }
       },
       "required": ["filename", "template"],
+      "if": {
+        "properties": {
+          "external_test_package": {
+            "const": true
+          }
+        },
+        "required": ["external_test_package"]
+      },
+      "then": {
+        "properties": {
+          "filename": {
+            "pattern": "_test\\.go$"
+          }
+        }
+      },
       "additionalProperties": false
     },
     "hooks": {

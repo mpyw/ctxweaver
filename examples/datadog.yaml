@@ -1,8 +1,6 @@
-# ctxweaver configuration example
-# Copy this file to ctxweaver.yaml and customize for your project.
+# ctxweaver configuration example for Datadog.
+# Copy this file to ctxweaver.yaml in your project root, and customize it.
 
-# ctxweaver configuration example for OpenTelemetry.
-#
 # Template for the statement to insert at the beginning of context-aware functions.
 # It is used for functions that take a context.Context, and for carriers below
 # that have no template of their own.
@@ -28,7 +26,7 @@
 #   - quote    : Wraps value in double quotes (e.g., {{.FuncName | quote}} -> "pkg.Func")
 #   - backtick : Wraps value in backticks (e.g., {{.FuncName | backtick}} -> `pkg.Func`)
 #   - rest     : Placed right after a call's last argument, keeps arguments added by hand
-#                (e.g., trace.WithAttributes(...)) when ctxweaver updates the statement
+#                (e.g., tracer.Tag(...)) when ctxweaver updates the statement
 #
 # FuncName format examples:
 #   - Function:                       "service.CreateUser"
@@ -49,36 +47,16 @@
 #   - Inline string: template: "defer trace({{.Ctx}})"
 #   - File reference: template: { file: ./template.go.tmpl }
 #
-# ctx, span := ... assigns the new context to the context.Context parameter, so
-# the functions it calls get the span.
+# span, ctx := ... assigns the new context to the context.Context parameter, so
+# the functions it calls get the span. Options such as tracer.Tag(...) can be
+# added by hand after the name, in place of {{rest}}.
 template: |
-  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
-  defer span.End()
+  span, {{.CtxVar}} := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  defer span.Finish()
 
 # Imports to add when the template is inserted.
 imports:
-  - go.opentelemetry.io/otel
-
-# Package file: a file written into each package that holds the statement
-# (optional). It keeps one tracer per package, in a package-level variable.
-# To use it, start the templates with tracer.Start(...) in place of
-# otel.Tracer(...).Start(...).
-#
-#   - filename      : The file written into the package (must not end in _test.go)
-#   - test_filename : The file written for an external test package (optional, must end in _test.go)
-#   - template      : The declarations of the file, with {{.PackageName}} and {{.PackagePath}}
-#   - imports       : Import paths of the file
-#
-# ctxweaver writes the file, with a "Code generated" header, while the package
-# holds the statement. -remove removes it once the package holds none.
-#
-# package_file:
-#   filename: tracer.go
-#   test_filename: tracer_test.go
-#   template: |
-#     var tracer = otel.Tracer({{.PackagePath | quote}})
-#   imports:
-#     - go.opentelemetry.io/otel
+  - github.com/DataDog/dd-trace-go/v2/ddtrace/tracer
 
 # Package configuration
 packages:
@@ -142,15 +120,15 @@ test: false
 # WARNING: Echo, Gin and Fiber share the carrier with the framework. Writing
 # back changes it for the middleware that runs after the handler returns, which
 # then sees the ended span. Remove the write-back line if that matters to you.
-# HTTP request spans are best left to middleware such as otelhttp anyway.
+# HTTP request spans are best left to your framework's tracing middleware anyway.
 carriers:
   # *http.Request (net/http)
   - package: net/http
     type: Request
     accessor: .Context()
     template: |
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
-      defer span.End()
+      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.Finish()
       {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
 
   # echo.Context (github.com/labstack/echo/v4)
@@ -158,8 +136,8 @@ carriers:
     type: Context
     accessor: .Request().Context()
     template: |
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
-      defer span.End()
+      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.Finish()
       {{.CtxVar}}.SetRequest({{.CtxVar}}.Request().WithContext(ctx))
 
   # *gin.Context (github.com/gin-gonic/gin)
@@ -167,8 +145,8 @@ carriers:
     type: Context
     accessor: .Request.Context()
     template: |
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
-      defer span.End()
+      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.Finish()
       {{.CtxVar}}.Request = {{.CtxVar}}.Request.WithContext(ctx)
 
   # *fiber.Ctx (github.com/gofiber/fiber/v2)
@@ -176,8 +154,8 @@ carriers:
     type: Ctx
     accessor: .UserContext()
     template: |
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
-      defer span.End()
+      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.Finish()
       {{.CtxVar}}.SetUserContext(ctx)
 
   # *cobra.Command (github.com/spf13/cobra)
@@ -185,8 +163,8 @@ carriers:
     type: Command
     accessor: .Context()
     template: |
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
-      defer span.End()
+      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.Finish()
       {{.CtxVar}}.SetContext(ctx)
 
   # *cli.Context (github.com/urfave/cli/v2)
@@ -194,8 +172,8 @@ carriers:
     type: Context
     accessor: .Context
     template: |
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
-      defer span.End()
+      span, ctx := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.Finish()
       {{.CtxVar}}.Context = ctx
 
 # Shell commands to run before and after processing.

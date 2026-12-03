@@ -36,7 +36,7 @@ archives:
     files:
       - README.md
       - LICENSE
-      - ctxweaver.example.yaml
+      - examples/*.yaml
       - ctxweaver.schema.json
 
 checksum:

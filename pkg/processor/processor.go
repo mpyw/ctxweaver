@@ -110,7 +110,7 @@ type Processor struct {
 	// by config.CarrierDef.Key.
 	carrierTmpls map[string]*template.Template
 	imports      []string
-	packageFile  *packageFile    // Written into each package that holds the statement, when set
+	packageFiles []*packageFile  // Written into each package that holds the statement
 	pkgRegexps   CompiledRegexps // Regex patterns for package paths
 	funcFilter   *FuncFilter     // Function filter
 	remove       bool            // Remove mode: remove generated statements instead of adding

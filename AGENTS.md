@@ -65,7 +65,7 @@ ctxweaver/
 4. **context.Context is the only built-in carrier**: Other carriers come from the config. Whether a carrier needs the new context written back depends on the tracing library, so it belongs in the carrier's template. See `docs/ARCHITECTURE.md`
 5. **First carrier parameter, in any position**: The first parameter that is a carrier is used, so `func(w http.ResponseWriter, r *http.Request)` is woven for `r`
 6. **No import ordering**: Uses external tools (`goimports`/`gci`) for import formatting
-7. **Package files are written before the woven files**: goimports reads the other files of the directory. If `tracer.go` is not there yet, it imports some package named `tracer` from the module cache. A normal run never removes a package file. Only `-remove` does. See `docs/ARCHITECTURE.md`
+7. **Package files are written before the woven files**: goimports reads the other files of the directory. If `ctxweaver_tracer.go` is not there yet, it imports some package named `tracer` from the module cache. A normal run never removes a package file. Only `-remove` does. See `docs/ARCHITECTURE.md`
 
 ### File Processing Pipeline
 

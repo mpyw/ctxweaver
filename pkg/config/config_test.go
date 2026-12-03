@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -907,7 +908,7 @@ functions:
 	})
 }
 
-func TestLoadConfig_PackageFile(t *testing.T) {
+func TestLoadConfig_PackageFiles(t *testing.T) {
 	t.Parallel()
 
 	const base = `template: "defer trace({{.Ctx}})"
@@ -918,57 +919,63 @@ packages:
 	tests := []struct {
 		name    string
 		section string
-		want    config.PackageFile
+		want    []config.PackageFile
 		wantErr bool
 	}{
 		{
 			name: "every field",
-			section: `package_file:
-  filename: tracer.go
-  test_filename: tracer_test.go
-  template: "var tracer = otel.Tracer({{.PackagePath | quote}})"
-  imports:
-    - go.opentelemetry.io/otel
+			section: `package_files:
+  - filename: tracer.go
+    template: "var tracer = otel.Tracer({{.PackagePath | quote}})"
+    imports:
+      - go.opentelemetry.io/otel
+  - filename: tracer_test.go
+    external_test_package: true
+    template:
+      file: tracer.tmpl
 `,
-			want: config.PackageFile{
-				Filename:     "tracer.go",
-				TestFilename: "tracer_test.go",
-				Template:     config.Template{Inline: "var tracer = otel.Tracer({{.PackagePath | quote}})"},
-				Imports:      []string{"go.opentelemetry.io/otel"},
+			want: []config.PackageFile{
+				{
+					Filename: "tracer.go",
+					Template: config.Template{Inline: "var tracer = otel.Tracer({{.PackagePath | quote}})"},
+					Imports:  []string{"go.opentelemetry.io/otel"},
+				},
+				{Filename: "tracer_test.go", ExternalTestPackage: true, Template: config.Template{File: "tracer.tmpl"}},
 			},
 		},
 		{
-			name: "template from a file",
-			section: `package_file:
-  filename: tracer.go
-  template:
-    file: tracer.tmpl
-`,
-			want: config.PackageFile{Filename: "tracer.go", Template: config.Template{File: "tracer.tmpl"}},
+			name:    "an in-package test file",
+			section: "package_files:\n  - filename: fake_test.go\n    template: x\n",
+			want:    []config.PackageFile{{Filename: "fake_test.go", Template: config.Template{Inline: "x"}}},
 		},
 		{
-			name:    "missing template",
-			section: "package_file:\n  filename: tracer.go\n",
+			name:    "missing filename",
+			section: "package_files:\n  - template: x\n",
 			wantErr: true,
 		},
 		{
-			name:    "filename of a test file",
-			section: "package_file:\n  filename: tracer_test.go\n  template: x\n",
+			name:    "missing template",
+			section: "package_files:\n  - filename: tracer.go\n",
 			wantErr: true,
 		},
 		{
 			name:    "filename in a directory",
-			section: "package_file:\n  filename: sub/tracer.go\n  template: x\n",
+			section: "package_files:\n  - filename: sub/tracer.go\n    template: x\n",
 			wantErr: true,
 		},
 		{
-			name:    "test_filename that is not a test file",
-			section: "package_file:\n  filename: tracer.go\n  test_filename: tracer2.go\n  template: x\n",
+			name:    "external test package file that is not a test file",
+			section: "package_files:\n  - filename: tracer.go\n    external_test_package: true\n    template: x\n",
 			wantErr: true,
 		},
 		{
 			name:    "unknown field",
-			section: "package_file:\n  filename: tracer.go\n  template: x\n  content: x\n",
+			section: "package_files:\n  - filename: tracer.go\n    template: x\n    content: x\n",
+			wantErr: true,
+		},
+		{
+			name:    "an object in place of the list",
+			section: "package_files:\n  filename: tracer.go\n  template: x\n",
 			wantErr: true,
 		},
 	}
@@ -989,9 +996,40 @@ packages:
 			if err != nil {
 				t.Fatalf("LoadConfig() error = %v", err)
 			}
-			if !reflect.DeepEqual(cfg.PackageFile, tt.want) {
-				t.Errorf("PackageFile = %+v, want %+v", cfg.PackageFile, tt.want)
+			if !reflect.DeepEqual(cfg.PackageFiles, tt.want) {
+				t.Errorf("PackageFiles = %+v, want %+v", cfg.PackageFiles, tt.want)
 			}
 		})
+	}
+}
+
+// TestLoadConfig_Examples checks that each provider's example at the root of
+// the repository loads, and that each covers the same carriers.
+func TestLoadConfig_Examples(t *testing.T) {
+	t.Parallel()
+
+	paths, err := filepath.Glob("../../examples/*.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) < 3 {
+		t.Fatalf("found %d examples, want one for each of otel, newrelic and datadog: %v", len(paths), paths)
+	}
+	var want []string
+	for _, path := range paths {
+		cfg, err := config.LoadConfig(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		var keys []string
+		for _, c := range cfg.Carriers {
+			keys = append(keys, c.Key())
+		}
+		if want == nil {
+			want = keys
+		} else if !slices.Equal(keys, want) {
+			t.Errorf("%s: carriers = %v, want %v as in %s", path, keys, want, paths[0])
+		}
 	}
 }
