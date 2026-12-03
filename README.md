@@ -42,7 +42,7 @@ The inserted statement is fully customizable via Go templates. Here `tracer` is 
 **Recommended.** ctxweaver is installable directly from GitHub Releases via mise's `github` backend — no extra registry required, and no Go toolchain needed because the binaries are prebuilt:
 
 ```bash
-mise use "github:mpyw/ctxweaver@0.12.0"
+mise use "github:mpyw/ctxweaver@0.12.1"
 ctxweaver ./...
 ```
 
@@ -50,7 +50,7 @@ Run it in the project root. It pins the version in the project's `mise.toml`, so
 
 ```toml
 [tools]
-"github:mpyw/ctxweaver" = "0.12.0"
+"github:mpyw/ctxweaver" = "0.12.1"
 ```
 
 Add `-g` to install it for every project on your machine instead.
