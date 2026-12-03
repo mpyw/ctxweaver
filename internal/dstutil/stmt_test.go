@@ -401,3 +401,21 @@ func mustParseStmt(t *testing.T, code string) dst.Stmt {
 	}
 	return funcDecl.Body.List[0]
 }
+
+func TestRemoveStatements_NextTakesSpacing(t *testing.T) {
+	t.Parallel()
+
+	woven := mustParseStmt(t, `defer trace(ctx)`)
+	woven.Decorations().Before = dst.NewLine
+	woven.Decorations().After = dst.EmptyLine
+	rest := &dst.ReturnStmt{}
+	rest.Decorations().Before = dst.EmptyLine // the blank line insertion left
+	body := &dst.BlockStmt{List: []dst.Stmt{woven, rest}}
+
+	if !RemoveStatements(body, 0, 1) {
+		t.Fatal("RemoveStatements() returned false")
+	}
+	if got := body.List[0].Decorations().Before; got != dst.NewLine {
+		t.Errorf("Before = %v, want %v", got, dst.NewLine)
+	}
+}

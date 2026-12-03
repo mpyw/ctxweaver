@@ -5,7 +5,6 @@ import (
 )
 
 func Foo(ctx context.Context) error {
-
 	// Important business logic below
 	return nil
 }

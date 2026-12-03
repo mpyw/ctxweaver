@@ -5,6 +5,5 @@ import (
 )
 
 func Foo(c context.Context) error {
-
 	return nil
 }

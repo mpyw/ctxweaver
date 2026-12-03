@@ -5,7 +5,6 @@ import (
 )
 
 func Foo(ctx context.Context) error {
-
 	// This comment should be preserved
 	x := 1
 	y := 2

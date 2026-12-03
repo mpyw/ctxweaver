@@ -9,12 +9,10 @@ type Handler struct {
 }
 
 func (h Handler) Handle(ctx context.Context) error {
-
 	// handle request
 	return nil
 }
 
 func (h Handler) String(ctx context.Context) string {
-
 	return h.name
 }
