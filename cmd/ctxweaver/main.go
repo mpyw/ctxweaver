@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -38,10 +39,16 @@ type options struct {
 }
 
 func main() {
-	if err := run(context.Background(), os.Args); err != nil {
-		fmt.Fprintf(os.Stderr, "%sctxweaver: %v%s\n", ce(internal.ColorRed), err, ce(internal.ColorReset))
-		os.Exit(1)
+	os.Exit(mainExit(os.Args, os.Stderr))
+}
+
+// mainExit runs args, prints an error to stderr, and returns the exit code.
+func mainExit(args []string, stderr io.Writer) int {
+	if err := run(context.Background(), args); err != nil {
+		_, _ = fmt.Fprintf(stderr, "%sctxweaver: %v%s\n", ce(internal.ColorRed), err, ce(internal.ColorReset))
+		return 1
 	}
+	return 0
 }
 
 // run runs the command line args, whose first element is the program name.
@@ -131,26 +138,29 @@ func initRun(args []string, path string, silent bool) error {
 	if !ok {
 		return fmt.Errorf("unknown provider %q: choose one of %s", args[0], providers)
 	}
-	// O_EXCL fails when the file exists, so a config is never overwritten,
-	// even one written between a check and the write.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	err := initWriteNew(path, data)
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s already exists: remove it, or pass --config to write elsewhere", path)
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
 	if !silent {
 		fmt.Printf("%s✓%s wrote %s from the %s example\n", co(internal.ColorGreen), co(internal.ColorReset), path, args[0])
 	}
 	return nil
+}
+
+// initWriteNew writes data to a new file at path. O_EXCL fails when the file
+// exists, so a config is never overwritten, even one written between a check
+// and the write.
+func initWriteNew(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return errors.Join(err, f.Close())
 }
 
 // getPatterns returns the package patterns from CLI args or config.

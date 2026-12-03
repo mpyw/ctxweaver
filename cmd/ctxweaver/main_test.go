@@ -1356,6 +1356,7 @@ func TestInit(t *testing.T) {
 		{name: "never overwrites a file", existing: "# mine\n", args: []string{"init", "otel"}, path: "ctxweaver.yaml", want: "# mine\n", wantErr: "ctxweaver.yaml already exists"},
 		{name: "rejects an unknown provider", args: []string{"init", "zipkin"}, path: "ctxweaver.yaml", wantErr: `unknown provider "zipkin": choose one of datadog, newrelic, otel, otel-laravel`},
 		{name: "needs a provider", args: []string{"init"}, path: "ctxweaver.yaml", wantErr: "init takes one provider"},
+		{name: "fails in a directory that does not exist", args: []string{"--config", "missing/ctxweaver.yaml", "init", "otel"}, path: "missing/ctxweaver.yaml", wantErr: "missing/ctxweaver.yaml: no such file or directory"},
 		{name: "takes one provider", args: []string{"init", "otel", "datadog"}, path: "ctxweaver.yaml", wantErr: "init takes one provider"},
 	}
 	for _, tt := range tests {
@@ -1389,6 +1390,42 @@ func TestInit(t *testing.T) {
 				t.Errorf("%s =\n%s\nwant:\n%s", tt.path, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestInit_Message checks that init says what it wrote, unless --silent.
+func TestInit_Message(t *testing.T) {
+	t.Chdir(t.TempDir())
+	stdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	runErr := runArgs("init", "datadog")
+	os.Stdout = stdout
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if runErr != nil {
+		t.Fatalf("init failed: %v", runErr)
+	}
+	if !strings.Contains(string(out), "wrote ctxweaver.yaml from the datadog example") {
+		t.Errorf("output = %q", out)
+	}
+}
+
+// TestMainExit checks the exit code, and that an error goes to stderr.
+func TestMainExit(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var stderr bytes.Buffer
+	if code := mainExit([]string{"ctxweaver", "--silent", "init", "otel"}, &stderr); code != 0 {
+		t.Errorf("mainExit() = %d, want 0. stderr: %s", code, stderr.String())
+	}
+	if code := mainExit([]string{"ctxweaver", "--silent", "init", "otel"}, &stderr); code != 1 {
+		t.Errorf("mainExit() = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "ctxweaver: ctxweaver.yaml already exists") {
+		t.Errorf("stderr = %q", stderr.String())
 	}
 }
 
