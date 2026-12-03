@@ -2,12 +2,18 @@
 package main
 
 import (
-	"flag"
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strings"
 
+	"github.com/urfave/cli/v3"
+
+	"github.com/mpyw/ctxweaver/examples"
 	"github.com/mpyw/ctxweaver/internal"
 	"github.com/mpyw/ctxweaver/pkg/config"
 	"github.com/mpyw/ctxweaver/pkg/processor"
@@ -18,41 +24,148 @@ import (
 func co(color string) string { return internal.StdoutColor(color) }
 func ce(color string) string { return internal.StderrColor(color) }
 
-// options holds the parsed command-line flags.
+// options holds the flags of one apply or remove run.
 type options struct {
 	configFile string
+	patterns   []string
 	dryRun     bool
 	verbose    bool
 	silent     bool
-	test       bool
-	remove     bool
-	noHooks    bool
+	// test overrides the config's test when testSet is set.
+	test    bool
+	testSet bool
+	remove  bool
+	noHooks bool
 }
 
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintf(os.Stderr, "%sctxweaver: %v%s\n", ce(internal.ColorRed), err, ce(internal.ColorReset))
-		os.Exit(1)
+	os.Exit(mainExit(os.Args, os.Stderr))
+}
+
+// mainExit runs args, prints an error to stderr, and returns the exit code.
+func mainExit(args []string, stderr io.Writer) int {
+	if err := run(context.Background(), args); err != nil {
+		_, _ = fmt.Fprintf(stderr, "%sctxweaver: %v%s\n", ce(internal.ColorRed), err, ce(internal.ColorReset))
+		return 1
+	}
+	return 0
+}
+
+// run runs the command line args, whose first element is the program name.
+func run(ctx context.Context, args []string) error {
+	return newCommand().Run(ctx, args)
+}
+
+// defaultConfigFile is where ctxweaver reads its config, and where init writes
+// one, unless --config says otherwise.
+const defaultConfigFile = "ctxweaver.yaml"
+
+// newCommand builds the command line: global flags on the root, and apply,
+// remove and init below it. The root runs apply, so "ctxweaver ./..." is
+// "ctxweaver apply ./...".
+func newCommand() *cli.Command {
+	// weaveFlags are the flags of apply and remove. The root takes them too,
+	// as it runs apply. They are local, so init does not take them.
+	weaveFlags := func() []cli.Flag {
+		return []cli.Flag{
+			&cli.BoolFlag{Name: "dry-run", Aliases: []string{"n"}, Usage: "print the result without writing files", Local: true},
+			&cli.BoolWithInverseFlag{Name: "test", Usage: "process test files (*_test.go), in place of test in the config", Local: true},
+		}
+	}
+	weave := func(remove bool) cli.ActionFunc {
+		return func(_ context.Context, cmd *cli.Command) error {
+			return weaveRun(&options{
+				configFile: cmd.String("config"),
+				patterns:   cmd.Args().Slice(),
+				dryRun:     cmd.Bool("dry-run"),
+				verbose:    cmd.Bool("verbose"),
+				silent:     cmd.Bool("silent"),
+				test:       cmd.Bool("test"),
+				testSet:    cmd.IsSet("test"),
+				remove:     remove,
+				noHooks:    cmd.Bool("no-hooks"),
+			})
+		}
+	}
+	return &cli.Command{
+		Name:      "ctxweaver",
+		Usage:     "weave statements into functions that take a context",
+		ArgsUsage: "[packages...]",
+		Description: "Without a command, ctxweaver runs apply.\n" +
+			"Packages are go list patterns, such as ./... . Without them, packages.patterns in the config is used.",
+		Flags: append([]cli.Flag{
+			&cli.StringFlag{Name: "config", Aliases: []string{"c"}, Value: defaultConfigFile, Usage: "path to the config file. init writes it there"},
+			&cli.BoolFlag{Name: "verbose", Aliases: []string{"v"}, Usage: "print each file processed"},
+			&cli.BoolFlag{Name: "silent", Aliases: []string{"s"}, Usage: "print nothing but errors and warnings"},
+			&cli.BoolFlag{Name: "no-hooks", Usage: "skip the pre and post hooks of the config"},
+		}, weaveFlags()...),
+		Action: weave(false),
+		Commands: []*cli.Command{
+			{
+				Name:      "apply",
+				Usage:     "insert or update the statements, and write the package files",
+				ArgsUsage: "[packages...]",
+				Flags:     weaveFlags(),
+				Action:    weave(false),
+			},
+			{
+				Name:      "remove",
+				Usage:     "remove the statements, and the package files nothing uses any more",
+				ArgsUsage: "[packages...]",
+				Flags:     weaveFlags(),
+				Action:    weave(true),
+			},
+			{
+				Name:      "init",
+				Usage:     "write the example config of a provider: " + strings.Join(examples.Providers(), ", "),
+				ArgsUsage: "<" + strings.Join(examples.Providers(), "|") + ">",
+				Action: func(_ context.Context, cmd *cli.Command) error {
+					return initRun(cmd.Args().Slice(), cmd.String("config"), cmd.Bool("silent"))
+				},
+			},
+		},
 	}
 }
 
-// parseFlags parses command-line flags and returns the options.
-func parseFlags() *options {
-	opts := &options{}
-	flag.StringVar(&opts.configFile, "config", "ctxweaver.yaml", "path to configuration file")
-	flag.BoolVar(&opts.dryRun, "dry-run", false, "print changes without writing files")
-	flag.BoolVar(&opts.verbose, "verbose", false, "print processed files")
-	flag.BoolVar(&opts.silent, "silent", false, "suppress all output except errors")
-	flag.BoolVar(&opts.test, "test", false, "process test files")
-	flag.BoolVar(&opts.remove, "remove", false, "remove generated statements instead of adding them")
-	flag.BoolVar(&opts.noHooks, "no-hooks", false, "skip pre/post hooks")
-	flag.Parse()
-	return opts
+// initRun writes the example config of the provider in args to path. It never
+// overwrites a file.
+func initRun(args []string, path string, silent bool) error {
+	providers := strings.Join(examples.Providers(), ", ")
+	if len(args) != 1 {
+		return fmt.Errorf("init takes one provider: %s", providers)
+	}
+	data, ok := examples.Config(args[0])
+	if !ok {
+		return fmt.Errorf("unknown provider %q: choose one of %s", args[0], providers)
+	}
+	err := initWriteNew(path, data)
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%s already exists: remove it, or pass --config to write elsewhere", path)
+	}
+	if err != nil {
+		return err
+	}
+	if !silent {
+		fmt.Printf("%s✓%s wrote %s from the %s example\n", co(internal.ColorGreen), co(internal.ColorReset), path, args[0])
+	}
+	return nil
+}
+
+// initWriteNew writes data to a new file at path. O_EXCL fails when the file
+// exists, so a config is never overwritten, even one written between a check
+// and the write.
+func initWriteNew(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return errors.Join(err, f.Close())
 }
 
 // getPatterns returns the package patterns from CLI args or config.
-func getPatterns(cfg *config.Config) ([]string, error) {
-	patterns := flag.Args()
+func getPatterns(args []string, cfg *config.Config) ([]string, error) {
+	patterns := args
 	if len(patterns) == 0 {
 		patterns = cfg.Packages.Patterns
 	}
@@ -129,19 +242,19 @@ func reportResults(result *processor.ProcessResult, verbose, dryRun, silent bool
 	return nil
 }
 
-func run() error {
-	opts := parseFlags()
+// weaveRun runs apply, or remove when opts.remove is set.
+func weaveRun(opts *options) error {
 
 	cfg, err := config.LoadConfig(opts.configFile)
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 
-	if isFlagPassed("test") {
+	if opts.testSet {
 		cfg.Test = opts.test
 	}
 
-	patterns, err := getPatterns(cfg)
+	patterns, err := getPatterns(opts.patterns, cfg)
 	if err != nil {
 		return err
 	}
@@ -208,15 +321,4 @@ func runHooks(phase string, commands []string, silent bool) error {
 	}
 
 	return nil
-}
-
-// isFlagPassed checks if a flag was explicitly passed on the command line.
-func isFlagPassed(name string) bool {
-	found := false
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			found = true
-		}
-	})
-	return found
 }
