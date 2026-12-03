@@ -10,23 +10,20 @@ type CarrierRegistry struct {
 	carriers map[string]CarrierDef // key: "package.Type"
 }
 
-// NewCarrierRegistry creates a registry, optionally loading default carriers.
-func NewCarrierRegistry(includeDefaults bool) *CarrierRegistry {
+// NewCarrierRegistry creates a registry that holds context.Context, the only
+// built-in carrier. Every other carrier comes from the config, as its
+// accessor and template depend on the tracing library.
+func NewCarrierRegistry() *CarrierRegistry {
 	r := &CarrierRegistry{
 		carriers: make(map[string]CarrierDef),
 	}
-	if includeDefaults {
-		for _, c := range defaultCarriers {
-			r.Register(c)
-		}
-	}
+	r.Register(CarrierDef{Package: "context", Type: "Context"})
 	return r
 }
 
 // Register adds a carrier to the registry.
 func (r *CarrierRegistry) Register(c CarrierDef) {
-	key := c.Package + "." + c.Type
-	r.carriers[key] = c
+	r.carriers[c.Key()] = c
 }
 
 // Lookup finds a carrier by package path and type name.

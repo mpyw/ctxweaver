@@ -14,64 +14,24 @@ import (
 func TestNewCarrierRegistry(t *testing.T) {
 	t.Parallel()
 
-	r := config.NewCarrierRegistry(true)
+	r := config.NewCarrierRegistry()
 
-	// Check default carriers are loaded
-	tests := map[string]struct {
-		pkg      string
-		typ      string
-		accessor string
-	}{
-		"context.Context": {
-			pkg:      "context",
-			typ:      "Context",
-			accessor: "",
-		},
-		"http.Request": {
-			pkg:      "net/http",
-			typ:      "Request",
-			accessor: ".Context()",
-		},
-		"echo.Context": {
-			pkg:      "github.com/labstack/echo/v4",
-			typ:      "Context",
-			accessor: ".Request().Context()",
-		},
-		"cli.Context": {
-			pkg:      "github.com/urfave/cli/v2",
-			typ:      "Context",
-			accessor: ".Context",
-		},
-		"cobra.Command": {
-			pkg:      "github.com/spf13/cobra",
-			typ:      "Command",
-			accessor: ".Context()",
-		},
-		"gin.Context": {
-			pkg:      "github.com/gin-gonic/gin",
-			typ:      "Context",
-			accessor: ".Request.Context()",
-		},
-		"fiber.Ctx": {
-			pkg:      "github.com/gofiber/fiber/v2",
-			typ:      "Ctx",
-			accessor: ".Context()",
-		},
+	if c, ok := r.Lookup("context", "Context"); !ok || c.Accessor != "" {
+		t.Errorf("Lookup(context, Context) = %+v, %v; want the built-in carrier", c, ok)
 	}
 
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			c, ok := r.Lookup(tt.pkg, tt.typ)
-			if !ok {
-				t.Errorf("Lookup(%q, %q) not found", tt.pkg, tt.typ)
-				return
-			}
-			if c.Accessor != tt.accessor {
-				t.Errorf("Accessor = %q, want %q", c.Accessor, tt.accessor)
-			}
-		})
+	// Only context.Context is built in. Other carriers come from the config.
+	for _, typ := range [][2]string{
+		{"net/http", "Request"},
+		{"github.com/labstack/echo/v4", "Context"},
+		{"github.com/gin-gonic/gin", "Context"},
+	} {
+		if _, ok := r.Lookup(typ[0], typ[1]); ok {
+			t.Errorf("Lookup(%q, %q) found a carrier, want none", typ[0], typ[1])
+		}
+	}
+	if n := len(r.All()); n != 1 {
+		t.Errorf("All() has %d carriers, want 1", n)
 	}
 }
 
@@ -161,16 +121,13 @@ test: true
 	}
 
 	// Check carriers
-	if len(cfg.Carriers.Custom) != 1 {
-		t.Errorf("Carriers.Custom count = %d, want 1", len(cfg.Carriers.Custom))
+	if len(cfg.Carriers) != 1 {
+		t.Errorf("Carriers count = %d, want 1", len(cfg.Carriers))
 	} else {
-		c := cfg.Carriers.Custom[0]
-		if c.Package != "github.com/example/custom" || c.Type != "Context" || c.Accessor != ".GetContext()" {
+		c := cfg.Carriers[0]
+		if c.Package != "github.com/example/custom" || c.Type != "Context" || c.Accessor != ".GetContext()" || c.Template.IsSet() {
 			t.Errorf("Carrier = %+v, unexpected", c)
 		}
-	}
-	if !cfg.Carriers.UseDefault() {
-		t.Error("Carriers.UseDefault() should be true by default")
 	}
 
 	// Check patterns
@@ -225,7 +182,7 @@ packages:
 func TestCarrierRegistry_All(t *testing.T) {
 	t.Parallel()
 
-	r := config.NewCarrierRegistry(true)
+	r := config.NewCarrierRegistry()
 
 	all := r.All()
 	if len(all) == 0 {
@@ -710,165 +667,78 @@ func TestTemplate_MarshalYAML(t *testing.T) {
 	})
 }
 
-func TestCarriers_UnmarshalYAML(t *testing.T) {
+func TestLoadConfig_CarrierTemplate(t *testing.T) {
 	t.Parallel()
 
-	t.Run("simple array form", func(t *testing.T) {
-		t.Parallel()
+	tmpDir := t.TempDir()
+	templatePath := filepath.Join(tmpDir, "request.tmpl")
+	if err := os.WriteFile(templatePath, []byte("defer trace({{.Ctx}})"), 0o644); err != nil {
+		t.Fatalf("failed to write template file: %v", err)
+	}
 
-		yamlContent := `
+	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
+	configContent := `template: "defer trace({{.Ctx}})"
+packages:
+  patterns:
+    - ./...
 carriers:
-  - package: github.com/example/custom
+  - package: github.com/example/inline
     type: Context
-    accessor: .GetContext()
+    template: "defer inline({{.Ctx}})"
+  - package: github.com/example/file
+    type: Context
+    template:
+      file: ` + templatePath + `
+  - package: github.com/example/none
+    type: Context
+    accessor: .Ctx()
 `
-		var cfg struct {
-			Carriers config.Carriers `yaml:"carriers"`
-		}
-		if err := yaml.Unmarshal([]byte(yamlContent), &cfg); err != nil {
-			t.Fatalf("Unmarshal error: %v", err)
-		}
-		if len(cfg.Carriers.Custom) != 1 {
-			t.Errorf("Custom count = %d, want 1", len(cfg.Carriers.Custom))
-		}
-		if !cfg.Carriers.UseDefault() {
-			t.Error("UseDefault() should be true for simple form")
-		}
-	})
-
-	t.Run("extended form with default true", func(t *testing.T) {
-		t.Parallel()
-
-		yamlContent := `
-carriers:
-  custom:
-    - package: github.com/example/custom
-      type: Context
-  default: true
-`
-		var cfg struct {
-			Carriers config.Carriers `yaml:"carriers"`
-		}
-		if err := yaml.Unmarshal([]byte(yamlContent), &cfg); err != nil {
-			t.Fatalf("Unmarshal error: %v", err)
-		}
-		if len(cfg.Carriers.Custom) != 1 {
-			t.Errorf("Custom count = %d, want 1", len(cfg.Carriers.Custom))
-		}
-		if !cfg.Carriers.UseDefault() {
-			t.Error("UseDefault() should be true")
-		}
-	})
-
-	t.Run("extended form with default false", func(t *testing.T) {
-		t.Parallel()
-
-		yamlContent := `
-carriers:
-  custom:
-    - package: github.com/example/custom
-      type: Context
-  default: false
-`
-		var cfg struct {
-			Carriers config.Carriers `yaml:"carriers"`
-		}
-		if err := yaml.Unmarshal([]byte(yamlContent), &cfg); err != nil {
-			t.Fatalf("Unmarshal error: %v", err)
-		}
-		if len(cfg.Carriers.Custom) != 1 {
-			t.Errorf("Custom count = %d, want 1", len(cfg.Carriers.Custom))
-		}
-		if cfg.Carriers.UseDefault() {
-			t.Error("UseDefault() should be false")
-		}
-	})
-
-	t.Run("extended form with empty custom", func(t *testing.T) {
-		t.Parallel()
-
-		yamlContent := `
-carriers:
-  default: false
-`
-		var cfg struct {
-			Carriers config.Carriers `yaml:"carriers"`
-		}
-		if err := yaml.Unmarshal([]byte(yamlContent), &cfg); err != nil {
-			t.Fatalf("Unmarshal error: %v", err)
-		}
-		if len(cfg.Carriers.Custom) != 0 {
-			t.Errorf("Custom count = %d, want 0", len(cfg.Carriers.Custom))
-		}
-		if cfg.Carriers.UseDefault() {
-			t.Error("UseDefault() should be false")
-		}
-	})
-}
-
-func TestCarriers_UnmarshalYAML_DirectInvalidType(t *testing.T) {
-	t.Parallel()
-
-	var carriers config.Carriers
-	scalarNode := &yaml.Node{Kind: yaml.ScalarNode, Value: "invalid"}
-	err := carriers.UnmarshalYAML(scalarNode)
-	if err == nil {
-		t.Error("expected error for scalar node")
+	if err := os.WriteFile(configPath, []byte(configContent), 0o644); err != nil {
+		t.Fatalf("failed to write config file: %v", err)
 	}
-	if err.Error() != "carriers must be an array or an object with 'custom' and 'default' fields" {
-		t.Errorf("unexpected error message: %v", err)
+
+	cfg, err := config.LoadConfig(configPath)
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v", err)
+	}
+	if len(cfg.Carriers) != 3 {
+		t.Fatalf("Carriers count = %d, want 3", len(cfg.Carriers))
+	}
+
+	tests := map[string]struct {
+		carrier config.CarrierDef
+		want    string // empty: no template of its own
+	}{
+		"inline": {carrier: cfg.Carriers[0], want: "defer inline({{.Ctx}})"},
+		"file":   {carrier: cfg.Carriers[1], want: "defer trace({{.Ctx}})"},
+		"none":   {carrier: cfg.Carriers[2]},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if !tt.carrier.Template.IsSet() {
+				if tt.want != "" {
+					t.Errorf("Template.IsSet() = false, want true")
+				}
+				return
+			}
+			got, err := tt.carrier.Template.Content()
+			if err != nil {
+				t.Fatalf("Template.Content() error = %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("Template = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
-func TestCarriers_MarshalYAML(t *testing.T) {
-	t.Parallel()
-
-	t.Run("marshal simple form", func(t *testing.T) {
-		t.Parallel()
-
-		carriers := config.Carriers{
-			Custom: []config.CarrierDef{{Package: "pkg", Type: "T"}},
-		}
-		result, err := carriers.MarshalYAML()
-		if err != nil {
-			t.Fatalf("MarshalYAML() error = %v", err)
-		}
-		arr, ok := result.([]config.CarrierDef)
-		if !ok {
-			t.Errorf("MarshalYAML() = %T, want []CarrierDef", result)
-		}
-		if len(arr) != 1 {
-			t.Errorf("MarshalYAML() len = %d, want 1", len(arr))
-		}
-	})
-
-	t.Run("marshal extended form with default set", func(t *testing.T) {
-		t.Parallel()
-
-		carriers := config.Carriers{
-			Custom:  []config.CarrierDef{{Package: "pkg", Type: "T"}},
-			Default: new(false),
-		}
-		result, err := carriers.MarshalYAML()
-		if err != nil {
-			t.Fatalf("MarshalYAML() error = %v", err)
-		}
-		mapResult, ok := result.(map[string]any)
-		if !ok {
-			t.Errorf("MarshalYAML() = %T, want map[string]any", result)
-		}
-		if mapResult["default"] != false {
-			t.Errorf("MarshalYAML()[default] = %v, want false", mapResult["default"])
-		}
-	})
-}
-
-func TestLoadConfig_CarriersExtendedForm(t *testing.T) {
+func TestLoadConfig_CarriersObjectFormRejected(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-
 	configContent := `template: "defer trace({{.Ctx}})"
 packages:
   patterns:
@@ -883,16 +753,8 @@ carriers:
 		t.Fatalf("failed to write config file: %v", err)
 	}
 
-	cfg, err := config.LoadConfig(configPath)
-	if err != nil {
-		t.Fatalf("LoadConfig() error = %v", err)
-	}
-
-	if len(cfg.Carriers.Custom) != 1 {
-		t.Errorf("Carriers.Custom count = %d, want 1", len(cfg.Carriers.Custom))
-	}
-	if cfg.Carriers.UseDefault() {
-		t.Error("Carriers.UseDefault() should be false")
+	if _, err := config.LoadConfig(configPath); err == nil {
+		t.Error("LoadConfig() error = nil, want an error for the removed object form")
 	}
 }
 

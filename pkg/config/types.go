@@ -16,16 +16,19 @@ type CarrierDef struct {
 	Package  string `yaml:"package" json:"package"`
 	Type     string `yaml:"type" json:"type"`
 	Accessor string `yaml:"accessor" json:"accessor,omitempty"`
+	// Template, when set, is used for this carrier in place of the top-level
+	// template.
+	Template Template `yaml:"template" json:"template,omitzero"`
+}
+
+// Key identifies the carrier's type as "package.Type".
+func (c CarrierDef) Key() string {
+	return c.Package + "." + c.Type
 }
 
 // BuildContextExpr builds the expression to access context.Context from a variable.
 func (c CarrierDef) BuildContextExpr(varName string) string {
 	return varName + c.Accessor
-}
-
-// CarriersFile represents the structure of carriers.yaml.
-type CarriersFile struct {
-	Carriers []CarrierDef `yaml:"carriers"`
 }
 
 // Hooks defines shell commands to run before and after processing.
@@ -73,6 +76,11 @@ func (t Template) MarshalYAML() (any, error) {
 	return t.Inline, nil
 }
 
+// IsSet reports whether the template has inline content or a file.
+func (t Template) IsSet() bool {
+	return t.Inline != "" || t.File != ""
+}
+
 // Content returns the template content, loading from file if necessary.
 func (t *Template) Content() (string, error) {
 	if t.Inline != "" {
@@ -86,66 +94,6 @@ func (t *Template) Content() (string, error) {
 		return string(data), nil
 	}
 	return "", fmt.Errorf("template is empty")
-}
-
-// Carriers can be a simple array of CarrierDef or an object with custom/default fields.
-// Simple form: carriers: []
-// Extended form: carriers: { custom: [], default: true }
-type Carriers struct {
-	// Custom are user-defined carrier definitions
-	Custom []CarrierDef
-	// Default indicates whether to include default carriers (default: true)
-	Default *bool
-}
-
-// UseDefault returns whether default carriers should be used.
-func (c *Carriers) UseDefault() bool {
-	if c.Default == nil {
-		return true // default is true
-	}
-	return *c.Default
-}
-
-// UnmarshalYAML implements custom unmarshaling for Carriers.
-// Accepts either an array (simple form) or an object with "custom" and "default" fields.
-func (c *Carriers) UnmarshalYAML(value *yaml.Node) error {
-	switch value.Kind {
-	case yaml.SequenceNode:
-		// Simple array form: carriers: []
-		var arr []CarrierDef
-		if err := value.Decode(&arr); err != nil {
-			return err // unreachable via LoadConfig: schema validation catches malformed arrays first
-		}
-		c.Custom = arr
-		return nil
-	case yaml.MappingNode:
-		// Extended object form: carriers: { custom: [], default: true }
-		var obj struct {
-			Custom  []CarrierDef `yaml:"custom"`
-			Default *bool        `yaml:"default"`
-		}
-		if err := value.Decode(&obj); err != nil {
-			return err // unreachable via LoadConfig: schema validation catches malformed objects first
-		}
-		c.Custom = obj.Custom
-		c.Default = obj.Default
-		return nil
-	default:
-		return fmt.Errorf("carriers must be an array or an object with 'custom' and 'default' fields")
-	}
-}
-
-// MarshalYAML implements custom marshaling for Carriers.
-func (c Carriers) MarshalYAML() (any, error) {
-	// If Default is explicitly set (not nil), use object form
-	if c.Default != nil {
-		return map[string]any{
-			"custom":  c.Custom,
-			"default": *c.Default,
-		}, nil
-	}
-	// Otherwise use simple array form
-	return c.Custom, nil
 }
 
 // Regexps defines regex patterns for filtering.
@@ -196,8 +144,8 @@ type Config struct {
 	Template Template `yaml:"template" json:"template"`
 	// Imports are the imports to add when the template is inserted
 	Imports []string `yaml:"imports" json:"imports,omitempty"`
-	// Carriers defines context carrier configuration (custom carriers and default toggle)
-	Carriers Carriers `yaml:"carriers" json:"carriers,omitzero"`
+	// Carriers are the types other than context.Context that carry a context
+	Carriers []CarrierDef `yaml:"carriers" json:"carriers,omitempty"`
 	// Packages defines package filtering options
 	Packages Packages `yaml:"packages" json:"packages"`
 	// Functions defines function filtering options

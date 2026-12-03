@@ -28,7 +28,7 @@ This document describes the architecture and design decisions of ctxweaver.
 ├─────────────────────────────────────────────────────────────┤
 │  Config Layer (config/)                                     │
 │  - YAML config parsing                                      │
-│  - Embedded default carriers                                │
+│  - Carrier definitions, with optional templates             │
 │  - Carrier registry                                         │
 ├─────────────────────────────────────────────────────────────┤
 │  Template Layer (template/)                                 │
@@ -91,13 +91,14 @@ pkgs, err := packages.Load(cfg, patterns...)
 **Structure**:
 ```yaml
 template: |
-  defer apm.StartSegment({{.Ctx}}, {{.FuncName | quote}}).End()
+  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  defer span.End()
 # Or load from file:
 # template:
 #   file: ./templates/trace.tmpl
 
 imports:
-  - github.com/example/myapp/internal/apm
+  - go.opentelemetry.io/otel
 
 packages:
   patterns:
@@ -119,55 +120,38 @@ functions:
     only: []      # Regex patterns - only process matching (empty = all)
     omit: []      # Regex patterns - skip matching
 
-# Simple form (array)
 carriers:
-  - package: github.com/custom/ctx
-    type: Context
-    accessor: .GetContext()
-
-# Extended form (disable defaults)
-# carriers:
-#   custom:
-#     - package: github.com/custom/ctx
-#       type: Context
-#   default: false
+  - package: net/http
+    type: Request
+    accessor: .Context()
+    template: |           # Optional: in place of the top-level template
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
 
 test: false
 ```
 
-### 4. Embedded Default Carriers
+### 4. context.Context Is the Only Built-in Carrier
 
-**Decision**: Embed default carriers via `//go:embed` in YAML format.
-
-**Rationale**:
-- No runtime file dependencies
-- Easy to maintain and update
-- Clear separation from user config
-- Users can override or extend
-
-### 5. Carriers Union Type
-
-**Decision**: Support both simple array and extended object forms for carriers.
+**Decision**: Build in `context.Context` only. Every other carrier comes from the config, with an optional template of its own.
 
 **Rationale**:
-- Simple form covers most use cases (add custom carriers while keeping defaults)
-- Extended form allows disabling default carriers for full control
-- Consistent with template union type pattern
+- Whether a carrier needs the new context written back depends on the tracing library as well as the carrier. New Relic only reads the context. OpenTelemetry, Datadog and Laravel Go return a new one.
+- A template such as `{{.CtxVar}}, span := ...Start({{.Ctx}}, ...)` does not compile for a carrier that is not a `context.Context`. Built-in carriers turned it into broken handlers, with no config of the user's to fix.
+- The write-back differs per framework, and some of them mutate state the framework shares. That choice belongs in the user's config, where it is visible.
 
-**Implementation**:
-```yaml
-# Simple array (default carriers enabled)
-carriers:
-  - package: github.com/custom/ctx
-    type: Context
+**Rejected**:
+- Built-in carriers with an embedded `carriers.yaml`, toggled by `carriers.default`. They only knew the accessor, which is not enough for libraries that return a new context.
+- A write-back expression on each carrier. The write-back depends on the tracing library too, so it belongs in the template.
 
-# Extended object (control default carriers)
-carriers:
-  custom:
-    - package: github.com/custom/ctx
-      type: Context
-  default: false  # Disable built-in carriers
-```
+**Kept**: `accessor`. It lets one template that only reads the context, such as New Relic's, serve every carrier.
+
+### 5. Per-Carrier Templates
+
+**Decision**: A carrier may set `template`, used in place of the top-level `template` for the functions it matches.
+
+**Implementation**: `processor.WithCarriers` registers the carriers and parses their templates when the processor is built, so a bad template fails before any file is read.
 
 ### 6. Template Union Type
 
@@ -190,15 +174,15 @@ template:
   file: ./templates/trace.tmpl
 ```
 
-### 7. First Parameter Only
+### 7. First Carrier Parameter, in Any Position
 
-**Decision**: Only check the first function parameter for context carriers.
+**Decision**: Check the parameters in order, and take the first that is a carrier.
 
 **Rationale**:
-- Go convention: context should be the first parameter
-- Simplifies implementation
-- Avoids ambiguity with multiple context-like parameters
-- Reduces false positives
+- `net/http` handlers take `(w http.ResponseWriter, r *http.Request)`. With the first parameter only, a `*http.Request` carrier never matched one.
+- The first match wins, so `func(ctx context.Context, r *http.Request)` is woven for `ctx`.
+
+**Rejected**: First parameter only. It followed the Go convention for `context.Context`, but frameworks do not all follow it.
 
 ### 8. Statement Pattern Detection
 
@@ -243,7 +227,7 @@ Future work could generalize this.
 1. Load config (YAML)
 2. Set defaults (types, scopes)
 3. Parse template (inline or from file)
-4. Create carrier registry (defaults + custom)
+4. Create carrier registry (context.Context + configured carriers)
 5. Compile regex patterns (packages.regexps, functions.regexps)
 6. Run pre-hooks (if not --no-hooks)
 7. packages.Load(patterns)
@@ -261,7 +245,7 @@ Future work could generalize this.
         * Check functions.scopes filter (exported/unexported)
         * Check functions.regexps.only filter
         * Check functions.regexps.omit filter
-        * Check first parameter for carrier match
+        * Find the first parameter that is a carrier
         * Render template with variables
         * Detect existing statement
         * Insert/Update/Remove/Skip

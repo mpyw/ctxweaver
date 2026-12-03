@@ -104,15 +104,18 @@ func (f *FuncFilter) Match(funcName string, isMethod, isExported bool) bool {
 //
 //declscope:shared
 type Processor struct {
-	registry   *config.CarrierRegistry
-	tmpl       *template.Template
-	imports    []string
-	pkgRegexps CompiledRegexps // Regex patterns for package paths
-	funcFilter *FuncFilter     // Function filter
-	remove     bool            // Remove mode: remove generated statements instead of adding
-	test       bool
-	dryRun     bool
-	verbose    bool
+	registry *config.CarrierRegistry
+	tmpl     *template.Template
+	// carrierTmpls holds the templates of carriers that have their own, keyed
+	// by config.CarrierDef.Key.
+	carrierTmpls map[string]*template.Template
+	imports      []string
+	pkgRegexps   CompiledRegexps // Regex patterns for package paths
+	funcFilter   *FuncFilter     // Function filter
+	remove       bool            // Remove mode: remove generated statements instead of adding
+	test         bool
+	dryRun       bool
+	verbose      bool
 }
 
 // Option configures a Processor.
@@ -144,6 +147,33 @@ func WithRemove(remove bool) Option {
 	return func(p *Processor) {
 		p.remove = remove
 	}
+}
+
+// WithCarriers registers each carrier, and uses its own template, where it has
+// one, for the functions it matches. It fails when a
+// template cannot be read or parsed.
+func WithCarriers(carriers []config.CarrierDef) (Option, error) {
+	tmpls := make(map[string]*template.Template)
+	for _, c := range carriers {
+		if !c.Template.IsSet() {
+			continue
+		}
+		content, err := c.Template.Content()
+		if err != nil {
+			return nil, fmt.Errorf("carrier %s: %w", c.Key(), err)
+		}
+		t, err := template.Parse(content)
+		if err != nil {
+			return nil, fmt.Errorf("carrier %s: %w", c.Key(), err)
+		}
+		tmpls[c.Key()] = t
+	}
+	return func(p *Processor) {
+		for _, c := range carriers {
+			p.registry.Register(c)
+		}
+		p.carrierTmpls = tmpls
+	}, nil
 }
 
 // WithPackageRegexps sets regex patterns for filtering packages.

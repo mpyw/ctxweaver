@@ -1,0 +1,4 @@
+carriers:
+  - package: net/http
+    type: Request
+    accessor: .Context()

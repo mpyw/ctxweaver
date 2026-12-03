@@ -24,9 +24,25 @@ type testCase struct {
 
 // testConfig holds test-specific configuration from config.yaml.
 type testConfig struct {
-	Template   string   `yaml:"template"`
-	Imports    []string `yaml:"imports"`
-	SkipRemove bool     `yaml:"skip_remove"` // skip this case in remove tests
+	Template   string              `yaml:"template"`
+	Imports    []string            `yaml:"imports"`
+	Carriers   []config.CarrierDef `yaml:"carriers"`
+	SkipRemove bool                `yaml:"skip_remove"` // skip this case in remove tests
+}
+
+// newTestProcessor builds a processor from a case's config, as the CLI does.
+func newTestProcessor(t *testing.T, cfg testConfig, opts ...processor.Option) *processor.Processor {
+	t.Helper()
+
+	tmpl, err := template.Parse(cfg.Template)
+	if err != nil {
+		t.Fatalf("failed to parse template: %v", err)
+	}
+	carriers, err := processor.WithCarriers(cfg.Carriers)
+	if err != nil {
+		t.Fatalf("failed to load carriers: %v", err)
+	}
+	return processor.New(config.NewCarrierRegistry(), tmpl, cfg.Imports, append([]processor.Option{carriers}, opts...)...)
 }
 
 // defaultConfig returns the default newrelic template config.
@@ -258,14 +274,7 @@ func runInsertionTest(t *testing.T, testdataRoot, caseName string) {
 		cfg := loadTestConfig(origDir)
 		caseDir := setupTestdataModule(t, testdataRoot, caseName, setupOpts{})
 
-		registry := config.NewCarrierRegistry(true)
-
-		tmpl, err := template.Parse(cfg.Template)
-		if err != nil {
-			t.Fatalf("failed to parse template: %v", err)
-		}
-
-		proc := processor.New(registry, tmpl, cfg.Imports)
+		proc := newTestProcessor(t, cfg)
 
 		oldWd, _ := os.Getwd()
 		if err := os.Chdir(caseDir); err != nil {
@@ -273,7 +282,7 @@ func runInsertionTest(t *testing.T, testdataRoot, caseName string) {
 		}
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		if _, err = proc.Process([]string{"./..."}); err != nil {
+		if _, err := proc.Process([]string{"./..."}); err != nil {
 			t.Fatalf("Process failed: %v", err)
 		}
 
@@ -330,14 +339,7 @@ func runRemoveTest(t *testing.T, testdataRoot, caseName string) {
 
 		caseDir := setupTestdataModule(t, testdataRoot, caseName, setupOpts{forRemove: true})
 
-		registry := config.NewCarrierRegistry(true)
-
-		tmpl, err := template.Parse(cfg.Template)
-		if err != nil {
-			t.Fatalf("failed to parse template: %v", err)
-		}
-
-		proc := processor.New(registry, tmpl, cfg.Imports, processor.WithRemove(true))
+		proc := newTestProcessor(t, cfg, processor.WithRemove(true))
 
 		oldWd, _ := os.Getwd()
 		if err := os.Chdir(caseDir); err != nil {
@@ -345,7 +347,7 @@ func runRemoveTest(t *testing.T, testdataRoot, caseName string) {
 		}
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		if _, err = proc.Process([]string{"./..."}); err != nil {
+		if _, err := proc.Process([]string{"./..."}); err != nil {
 			t.Fatalf("Process failed: %v", err)
 		}
 
@@ -387,14 +389,7 @@ func runIdempotencyTest(t *testing.T, testdataRoot, caseName string) {
 		cfg := loadTestConfig(origDir)
 		caseDir := setupTestdataModule(t, testdataRoot, caseName, setupOpts{})
 
-		registry := config.NewCarrierRegistry(true)
-
-		tmpl, err := template.Parse(cfg.Template)
-		if err != nil {
-			t.Fatalf("failed to parse template: %v", err)
-		}
-
-		proc := processor.New(registry, tmpl, cfg.Imports)
+		proc := newTestProcessor(t, cfg)
 
 		oldWd, _ := os.Getwd()
 		if err := os.Chdir(caseDir); err != nil {
@@ -407,9 +402,10 @@ func runIdempotencyTest(t *testing.T, testdataRoot, caseName string) {
 		// Run three transformations and verify idempotency
 		var results [3][]byte
 		for i := range results {
-			if _, err = proc.Process([]string{"./..."}); err != nil {
+			if _, err := proc.Process([]string{"./..."}); err != nil {
 				t.Fatalf("Process #%d failed: %v", i+1, err)
 			}
+			var err error
 			results[i], err = os.ReadFile(resultPath)
 			if err != nil {
 				t.Fatalf("failed to read result #%d: %v", i+1, err)
@@ -423,4 +419,29 @@ func runIdempotencyTest(t *testing.T, testdataRoot, caseName string) {
 			t.Errorf("second vs third mismatch:\n%s", diff)
 		}
 	})
+}
+
+func TestWithCarriers_InvalidTemplate(t *testing.T) {
+	_, err := processor.WithCarriers([]config.CarrierDef{{
+		Package:  "net/http",
+		Type:     "Request",
+		Template: config.Template{Inline: "defer trace({{.Ctx}"},
+	}})
+	if err == nil {
+		t.Fatal("WithCarriers() error = nil, want a parse error")
+	}
+	if !strings.Contains(err.Error(), "net/http.Request") {
+		t.Errorf("WithCarriers() error = %q, want it to name the carrier", err)
+	}
+}
+
+func TestWithCarriers_MissingTemplateFile(t *testing.T) {
+	_, err := processor.WithCarriers([]config.CarrierDef{{
+		Package:  "net/http",
+		Type:     "Request",
+		Template: config.Template{File: filepath.Join(t.TempDir(), "missing.tmpl")},
+	}})
+	if err == nil {
+		t.Fatal("WithCarriers() error = nil, want a read error")
+	}
 }

@@ -9,7 +9,7 @@ Guidance for contributors and coding agents working in this repository.
 ### Key Features
 
 - **Template-based insertion**: Fully customizable via Go templates
-- **Context carrier detection**: Recognizes `context.Context` and framework-specific types (Echo, Gin, Fiber, etc.)
+- **Context carrier detection**: Recognizes `context.Context`, and other types declared in the config, each with an optional template of its own
 - **Package filtering**: Filter packages by patterns and regex (only/omit)
 - **Function filtering**: Filter functions by type, scope, and regex patterns
 - **Statement detection**: Detects existing statements and updates them when function names change
@@ -31,7 +31,6 @@ ctxweaver/
 ├── pkg/
 │   ├── config/                 # YAML configuration
 │   │   ├── config.go           # Config parsing, carrier definitions
-│   │   ├── carriers.yaml       # Embedded default carrier definitions
 │   │   └── schema.json         # JSON Schema for config validation
 │   ├── processor/              # Core processing logic
 │   │   ├── processor.go        # Main processor struct
@@ -62,8 +61,8 @@ ctxweaver/
 1. **DST over AST**: Uses [dave/dst](https://github.com/dave/dst) to preserve comments and formatting
 2. **Single packages.Load**: All target packages loaded in one pass for performance
 3. **YAML configuration**: Complex settings (templates, imports, carriers) in config file
-4. **Embedded default carriers**: Built-in support for common frameworks via `//go:embed`
-5. **First parameter only**: Only checks first function parameter for context (Go convention)
+4. **context.Context is the only built-in carrier**: Other carriers come from the config. Whether a carrier needs the new context written back depends on the tracing library, so it belongs in the carrier's template. See `docs/ARCHITECTURE.md`
+5. **First carrier parameter, in any position**: The first parameter that is a carrier is used, so `func(w http.ResponseWriter, r *http.Request)` is woven for `r`
 6. **No import ordering**: Uses external tools (`goimports`/`gci`) for import formatting
 
 ### File Processing Pipeline
@@ -71,7 +70,7 @@ ctxweaver/
 ```
 1. Load config (YAML)
 2. Parse template
-3. Create carrier registry (defaults + custom)
+3. Create carrier registry (context.Context + configured carriers, with their templates)
 4. Compile regex patterns (packages.regexps, functions.regexps)
 5. packages.Load(patterns)
 6. For each package:
@@ -83,7 +82,7 @@ ctxweaver/
       - For each function:
         - Check function-level skip
         - Check function filter (types, scopes, regexps)
-        - Check first parameter for carrier match
+        - Find the first parameter that is a carrier
         - Render template with variables
         - Detect existing statement
         - Insert/Update/Skip

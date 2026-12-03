@@ -6,24 +6,7 @@
   "type": "object",
   "properties": {
     "template": {
-      "oneOf": [
-        {
-          "type": "string",
-          "description": "Inline Go template for the statement to insert"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "file": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Path to a file containing the template"
-            }
-          },
-          "required": ["file"],
-          "additionalProperties": false
-        }
-      ],
+      "$ref": "#/$defs/template",
       "description": "Go template for the statement to insert. Supports variables like {{.Ctx}}, {{.FuncName}}, etc."
     },
     "imports": {
@@ -47,35 +30,11 @@
       "default": false
     },
     "carriers": {
-      "oneOf": [
-        {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/carrier"
-          },
-          "description": "Simple form: array of custom carrier definitions (default carriers enabled)"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "custom": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/carrier"
-              },
-              "description": "Custom carrier definitions"
-            },
-            "default": {
-              "type": "boolean",
-              "description": "Whether to include default carriers (default: true)",
-              "default": true
-            }
-          },
-          "additionalProperties": false,
-          "description": "Extended form: object with custom carriers and default toggle"
-        }
-      ],
-      "description": "Context carrier configuration. Simple form: array of carriers. Extended form: {custom: [], default: bool}"
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/carrier"
+      },
+      "description": "Context carriers other than context.Context, which is built in"
     },
     "hooks": {
       "$ref": "#/$defs/hooks",
@@ -165,7 +124,11 @@
         },
         "accessor": {
           "type": "string",
-          "description": "Expression to extract context.Context from the type (e.g., '.Context()', '.Request.Context()')"
+          "description": "Expression appended to the variable to get its context.Context, as {{.Ctx}} (e.g., '.Context()', '.Request.Context()')"
+        },
+        "template": {
+          "$ref": "#/$defs/template",
+          "description": "Go template for this carrier, used in place of the top-level template"
         }
       },
       "required": ["package", "type"],
@@ -190,6 +153,26 @@
         }
       },
       "additionalProperties": false
+    },
+    "template": {
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "Inline Go template for the statement to insert"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Path to a file containing the template"
+            }
+          },
+          "required": ["file"],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }
