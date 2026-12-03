@@ -415,6 +415,9 @@ ctxweaver recognizes the following types as context carriers (checks the **first
 | [`*gin.Context`](https://pkg.go.dev/github.com/gin-gonic/gin#Context) | `.Request.Context()` | Gin |
 | [`*fiber.Ctx`](https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx) | `.Context()` | Fiber |
 
+> [!NOTE]
+> Laravel Go's `*web.Request` is not a built-in carrier, on purpose. Laravel Go traces each request already. See [ctxweaver for Laravel Go users](./docs/LARAVEL_GO.md).
+
 ### Custom Carriers
 
 Add custom carriers in your config file:
@@ -572,6 +575,7 @@ Use the `-no-hooks` flag to skip hooks (useful for CI or when running ctxweaver 
 ## Documentation
 
 - [Architecture](./docs/ARCHITECTURE.md) - Technical specification and design decisions
+- [ctxweaver for Laravel Go users](./docs/LARAVEL_GO.md) - Configuration for Laravel Go tracing
 - [AGENTS.md](./AGENTS.md) - Repository instructions for contributors and coding agents
 
 ## Development
