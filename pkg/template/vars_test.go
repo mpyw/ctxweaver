@@ -33,6 +33,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:  "github.com/example/myapp",
 				FuncBaseName: "Foo",
 				FuncName:     "main.Foo",
+				FullFuncName: "github.com/example/myapp.Foo",
 			},
 		},
 		"generic function": {
@@ -55,6 +56,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:   "github.com/example/myapp/pkg",
 				FuncBaseName:  "Transform",
 				FuncName:      "pkg.Transform[...]",
+				FullFuncName:  "github.com/example/myapp/pkg.Transform[...]",
 				IsGenericFunc: true,
 			},
 		},
@@ -80,6 +82,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:       "github.com/example/myapp/service",
 				FuncBaseName:      "Process",
 				FuncName:          "service.(*Service).Process",
+				FullFuncName:      "github.com/example/myapp/service.(*Service).Process",
 				ReceiverType:      "Service",
 				ReceiverVar:       "s",
 				IsMethod:          true,
@@ -108,6 +111,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:  "github.com/example/myapp/service",
 				FuncBaseName: "String",
 				FuncName:     "service.Service.String",
+				FullFuncName: "github.com/example/myapp/service.Service.String",
 				ReceiverType: "Service",
 				ReceiverVar:  "s",
 				IsMethod:     true,
@@ -140,6 +144,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:       "github.com/example/myapp/container",
 				FuncBaseName:      "Get",
 				FuncName:          "container.(*Container[...]).Get",
+				FullFuncName:      "github.com/example/myapp/container.(*Container[...]).Get",
 				ReceiverType:      "Container",
 				ReceiverVar:       "c",
 				IsMethod:          true,
@@ -172,6 +177,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:       "github.com/example/myapp/wrapper",
 				FuncBaseName:      "Unwrap",
 				FuncName:          "wrapper.Wrapper[...].Unwrap",
+				FullFuncName:      "github.com/example/myapp/wrapper.Wrapper[...].Unwrap",
 				ReceiverType:      "Wrapper",
 				ReceiverVar:       "w",
 				IsMethod:          true,
@@ -204,6 +210,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:   "github.com/example/myapp/registry",
 				FuncBaseName:  "Lookup",
 				FuncName:      "registry.Registry.Lookup[...]",
+				FullFuncName:  "github.com/example/myapp/registry.Registry.Lookup[...]",
 				ReceiverType:  "Registry",
 				ReceiverVar:   "r",
 				IsMethod:      true,
@@ -236,6 +243,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:       "github.com/example/myapp/registry",
 				FuncBaseName:      "Register",
 				FuncName:          "registry.(*Registry).Register[...]",
+				FullFuncName:      "github.com/example/myapp/registry.(*Registry).Register[...]",
 				ReceiverType:      "Registry",
 				ReceiverVar:       "r",
 				IsMethod:          true,
@@ -272,6 +280,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:       "github.com/example/myapp/container",
 				FuncBaseName:      "Map",
 				FuncName:          "container.Container[...].Map[...]",
+				FullFuncName:      "github.com/example/myapp/container.Container[...].Map[...]",
 				ReceiverType:      "Container",
 				ReceiverVar:       "c",
 				IsMethod:          true,
@@ -313,6 +322,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:       "github.com/example/myapp/container",
 				FuncBaseName:      "Fold",
 				FuncName:          "container.(*Container[...]).Fold[...]",
+				FullFuncName:      "github.com/example/myapp/container.(*Container[...]).Fold[...]",
 				ReceiverType:      "Container",
 				ReceiverVar:       "c",
 				IsMethod:          true,
@@ -342,6 +352,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:       "github.com/example/myapp/service",
 				FuncBaseName:      "Process",
 				FuncName:          "service.(*Service).Process",
+				FullFuncName:      "github.com/example/myapp/service.(*Service).Process",
 				ReceiverType:      "Service",
 				ReceiverVar:       "",
 				IsMethod:          true,
@@ -364,6 +375,7 @@ func TestBuildVars(t *testing.T) {
 				PackagePath:  "github.com/example/myapp/handler",
 				FuncBaseName: "Handle",
 				FuncName:     "handler.Handle",
+				FullFuncName: "github.com/example/myapp/handler.Handle",
 			},
 		},
 	}
@@ -389,6 +401,9 @@ func TestBuildVars(t *testing.T) {
 			}
 			if got.FuncName != tt.expected.FuncName {
 				t.Errorf("FuncName = %q, want %q", got.FuncName, tt.expected.FuncName)
+			}
+			if got.FullFuncName != tt.expected.FullFuncName {
+				t.Errorf("FullFuncName = %q, want %q", got.FullFuncName, tt.expected.FullFuncName)
 			}
 			if got.ReceiverType != tt.expected.ReceiverType {
 				t.Errorf("ReceiverType = %q, want %q", got.ReceiverType, tt.expected.ReceiverType)

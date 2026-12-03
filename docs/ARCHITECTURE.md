@@ -280,6 +280,7 @@ Future work could generalize this.
 | `Ctx` | carrier.BuildContextExpr(varName) | `ctx`, `c.Request().Context()` |
 | `CtxVar` | param.Names[0].Name | `ctx`, `c` |
 | `FuncName` | naming logic | `pkg.(*Service).Method` |
+| `FullFuncName` | naming logic, with pkg.PkgPath | `github.com/example/myapp/pkg.(*Service).Method` |
 | `PackageName` | df.Name.Name | `service` |
 | `PackagePath` | pkg.PkgPath | `github.com/example/myapp/pkg/service` |
 | `FuncBaseName` | decl.Name.Name | `Method` |

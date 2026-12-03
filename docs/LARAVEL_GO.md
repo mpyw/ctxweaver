@@ -20,7 +20,7 @@ packages:
 | Part | Why |
 |------|-----|
 | `{{.CtxVar}}, span :=` | Calls made after it see the new span, because the context parameter now carries it |
-| `{{.FuncName \| quote}}` | Names the span after the function, such as `services.PopularPosts` |
+| `{{.FuncName \| quote}}` | Names the span after the function, such as `services.PopularPosts`. Use `{{.FullFuncName}}` when two packages share a name |
 | `{{rest}}` | Lets you add attributes by hand. ctxweaver keeps them. See [Attributes](#attributes) |
 
 ## Result

@@ -24,15 +24,15 @@ func BuildVars(df *dst.File, decl *dst.FuncDecl, pkgPath string, carrier config.
 	funcHasTypeParams := decl.Type.TypeParams != nil && len(decl.Type.TypeParams.List) > 0
 	vars.IsGenericFunc = funcHasTypeParams
 
-	// Build fully qualified function name.
+	// Build the function's name inside its package.
 	//
 	// The format mirrors how the Go runtime prints functions in stack traces:
 	// type arguments are collapsed to "[...]", and a generic method carries its
 	// own "[...]" independently of its receiver (e.g. "pkg.(*T[...]).M[...]").
 	// Methods gained type parameters in Go 1.27.
-	baseName := decl.Name.Name
+	localName := decl.Name.Name
 	if funcHasTypeParams {
-		baseName += "[...]"
+		localName += "[...]"
 	}
 
 	if decl.Recv != nil && len(decl.Recv.List) > 0 {
@@ -55,14 +55,16 @@ func BuildVars(df *dst.File, decl *dst.FuncDecl, pkgPath string, carrier config.
 
 		if _, ok := recv.Type.(*dst.StarExpr); ok {
 			vars.IsPointerReceiver = true
-			vars.FuncName = fmt.Sprintf("%s.(*%s).%s", vars.PackageName, recvName, baseName)
+			localName = fmt.Sprintf("(*%s).%s", recvName, localName)
 		} else {
-			vars.FuncName = fmt.Sprintf("%s.%s.%s", vars.PackageName, recvName, baseName)
+			localName = fmt.Sprintf("%s.%s", recvName, localName)
 		}
-	} else {
-		// Regular function (not a method)
-		vars.FuncName = fmt.Sprintf("%s.%s", vars.PackageName, baseName)
 	}
+
+	// Both names qualify the same name: one with the package name, one with the
+	// import path.
+	vars.FuncName = vars.PackageName + "." + localName
+	vars.FullFuncName = vars.PackagePath + "." + localName
 
 	return vars
 }
