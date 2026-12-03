@@ -35,9 +35,15 @@ func UpdateStatements(body *dst.BlockStmt, index, count int, stmtStr string) boo
 		return false
 	}
 
-	// Preserve Before decoration from the first old statement
-	stmts[0].Decorations().Before = body.List[index].Decorations().Before
-	// Preserve After decoration from the last old statement
+	// Each new statement takes the place of the old one at its position, and
+	// keeps that statement's comments and spacing.
+	for j, stmt := range stmts {
+		if j < count {
+			*stmt.Decorations() = *body.List[index+j].Decorations()
+		}
+	}
+
+	// The last new statement keeps the spacing after the last old one
 	stmts[len(stmts)-1].Decorations().After = body.List[index+count-1].Decorations().After
 
 	// Replace: body.List[:index] + stmts + body.List[index+count:]

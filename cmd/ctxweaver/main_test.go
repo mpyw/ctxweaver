@@ -1264,9 +1264,9 @@ func TestCLI_DirectiveForms(t *testing.T) {
 		"statement": {
 			source: stmtLevel,
 			line:   stmtLine,
-			woven: func(string) string {
-				// The trailing comment goes with the replaced statement.
-				return "package p\n\nimport \"context\"\n\nfunc F(ctx context.Context) {\n\tdefer trace(ctx, \"p.F\")()\n}\n"
+			woven: func(comment string) string {
+				// The updated statement keeps the trailing comment.
+				return strings.Replace(stmtLevel(comment), `"old"`, `"p.F"`, 1)
 			},
 			removed: func(string) string {
 				return "package p\n\nimport \"context\"\n\nfunc F(ctx context.Context) {}\n"
