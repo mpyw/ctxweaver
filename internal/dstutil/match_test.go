@@ -29,6 +29,31 @@ func TestMatchesSkeleton(t *testing.T) {
 			b:    `defer trace(c)`,
 			want: false, // Identifiers are compared exactly
 		},
+		"rest placeholder matches added arguments": {
+			a:    `ctx, span := tracing.Start(ctx, "pkg.Foo", ` + RestIdent + `)`,
+			b:    `ctx, span := tracing.Start(ctx, "pkg.Bar", "user.id", user.ID)`,
+			want: true,
+		},
+		"rest placeholder matches no added arguments": {
+			a:    `ctx, span := tracing.Start(ctx, "pkg.Foo", ` + RestIdent + `)`,
+			b:    `ctx, span := tracing.Start(ctx, "pkg.Foo")`,
+			want: true,
+		},
+		"rest placeholder still compares the arguments before it": {
+			a:    `ctx, span := tracing.Start(ctx, "pkg.Foo", ` + RestIdent + `)`,
+			b:    `ctx, span := tracing.Start(c, "pkg.Foo", "user.id", user.ID)`,
+			want: false,
+		},
+		"rest placeholder needs the arguments before it": {
+			a:    `ctx, span := tracing.Start(ctx, "pkg.Foo", ` + RestIdent + `)`,
+			b:    `ctx, span := tracing.Start(ctx)`,
+			want: false,
+		},
+		"added arguments without a rest placeholder": {
+			a:    `ctx, span := tracing.Start(ctx, "pkg.Foo")`,
+			b:    `ctx, span := tracing.Start(ctx, "pkg.Foo", "user.id", user.ID)`,
+			want: false,
+		},
 		"different statement types": {
 			a:    `defer foo()`,
 			b:    `x := 1`,

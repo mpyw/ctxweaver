@@ -25,6 +25,20 @@ func MatchesExact(a, b dst.Stmt) bool {
 	return defaultMatcher.match(a, b, "root", true)
 }
 
+// matchRests matches the template statement a against the existing statement
+// b by skeleton, and returns the arguments of b that each rest placeholder in a
+// stands for, keyed by a's call. It returns nil when the statements differ.
+//
+//declscope:shared // stmt.go moves these arguments into an updated statement
+func matchRests(a, b dst.Stmt) map[*dst.CallExpr][]dst.Expr {
+	c := newMatcher()
+	c.rests = make(map[*dst.CallExpr][]dst.Expr)
+	if !c.match(a, b, "root", false) {
+		return nil
+	}
+	return c.rests
+}
+
 // ============================================================================
 // Visitor Pattern: nodeMatcher and matcher
 // ============================================================================
@@ -41,6 +55,9 @@ type erasedMatcher = func(a, b dst.Node, path string, exact bool, c *matcher) bo
 // It acts as a registry for node-specific matchers and handles dispatch.
 type matcher struct {
 	matchers map[reflect.Type]erasedMatcher
+	// rests records, when non-nil, the arguments each rest placeholder of the
+	// first statement stands for.
+	rests map[*dst.CallExpr][]dst.Expr
 }
 
 // newMatcher creates a new matcher with the default set of matchers.

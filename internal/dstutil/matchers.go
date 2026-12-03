@@ -58,9 +58,23 @@ func matchCaseClause(a, b *dst.CaseClause, path string, exact bool, c *matcher) 
 // Expression Matchers
 // ============================================================================
 
+// matchCallExpr compares two calls. When a's last argument is the rest
+// placeholder, b may have any number of arguments in its place.
 func matchCallExpr(a, b *dst.CallExpr, path string, exact bool, c *matcher) bool {
-	return c.match(a.Fun, b.Fun, path+".Fun", exact) &&
-		matchNodeLists(a.Args, b.Args, path+".Args", exact, c)
+	if !c.match(a.Fun, b.Fun, path+".Fun", exact) {
+		return false
+	}
+	n := len(a.Args)
+	if n == 0 || !isRestArg(a.Args[n-1]) {
+		return matchNodeLists(a.Args, b.Args, path+".Args", exact, c)
+	}
+	if len(b.Args) < n-1 || !matchNodeLists(a.Args[:n-1], b.Args[:n-1], path+".Args", exact, c) {
+		return false
+	}
+	if c.rests != nil {
+		c.rests[a] = b.Args[n-1:]
+	}
+	return true
 }
 
 func matchSelectorExpr(a, b *dst.SelectorExpr, path string, exact bool, c *matcher) bool {

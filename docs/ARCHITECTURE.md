@@ -34,7 +34,7 @@ This document describes the architecture and design decisions of ctxweaver.
 │  Template Layer (template/)                                 │
 │  - Go template parsing                                      │
 │  - Variable substitution                                    │
-│  - Built-in functions (quote, backtick)                     │
+│  - Built-in functions (quote, backtick, rest)               │
 ├─────────────────────────────────────────────────────────────┤
 │  Processor Layer (processor/)                               │
 │  - packages.Load for type info                              │
