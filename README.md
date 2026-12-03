@@ -26,14 +26,14 @@ func (s *Service) ProcessOrder(ctx context.Context, orderID string) error {
 
 // After: ctxweaver inserts your template at the top
 func (s *Service) ProcessOrder(ctx context.Context, orderID string) error {
-    ctx, span := otel.Tracer("github.com/example/myapp").Start(ctx, "myapp.(*Service).ProcessOrder")
+    ctx, span := tracer.Start(ctx, "myapp.(*Service).ProcessOrder")
     defer span.End()
 
     // business logic...
 }
 ```
 
-The inserted statement is fully customizable via Go templates.
+The inserted statement is fully customizable via Go templates. Here `tracer` is a package-level variable, in a file that ctxweaver writes into the package as well. See [Package Files](#package-files).
 
 ## Installation & Usage
 
@@ -119,11 +119,15 @@ ctxweaver uses a YAML configuration file. Create `ctxweaver.yaml` in your projec
 ```yaml
 # ctxweaver.yaml
 template: |
-  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
   defer span.End()
 
-imports:
-  - go.opentelemetry.io/otel
+package_files:
+  - filename: ctxweaver_tracer.go
+    template: |
+      var tracer = otel.Tracer({{.PackagePath | quote}})
+    imports:
+      - go.opentelemetry.io/otel
 
 packages:
   patterns:
@@ -150,7 +154,13 @@ packages:
 
 Both templates weave functions that take a `context.Context`. For other types such as `*http.Request`, see [Context Carriers](#context-carriers).
 
-See [`ctxweaver.example.yaml`](./ctxweaver.example.yaml) for a complete OpenTelemetry example, with all options and a carrier for each common framework.
+Each provider has a complete example, ready to copy. Each has all options, and a carrier for each common framework:
+
+| Provider | Example |
+|----------|---------|
+| OpenTelemetry | [`examples/otel.yaml`](./examples/otel.yaml) |
+| New Relic | [`examples/newrelic.yaml`](./examples/newrelic.yaml) |
+| Datadog | [`examples/datadog.yaml`](./examples/datadog.yaml) |
 
 ### Configuration Options
 
@@ -167,6 +177,7 @@ See [`ctxweaver.example.yaml`](./ctxweaver.example.yaml) for a complete OpenTele
 | `functions.regexps.omit` | `[]string` | | `[]` | Skip functions matching these regex patterns |
 | `test` | `bool` | | `false` | Whether to process test files (overridden by `-test` flag) |
 | `carriers` | `[]Carrier` | | `[]` | Types other than `context.Context` that carry a context (see [Context Carriers](#context-carriers)) |
+| `package_files` | `[]PackageFile` | | `[]` | Files written into each package that holds the woven statement (see [Package Files](#package-files)) |
 | `hooks.pre` | `[]string` | | `[]` | Shell commands to run before processing |
 | `hooks.post` | `[]string` | | `[]` | Shell commands to run after processing |
 
@@ -359,13 +370,13 @@ Some tracing APIs take attributes after the span name. Put `{{rest}}` right afte
 
 ```yaml
 template: |
-  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
   defer span.End()
 ```
 
 | When ctxweaver | What `{{rest}}` does |
 |----------------|----------------------|
-| Inserts a statement | Renders nothing: `otel.Tracer("example.com/app/service").Start(ctx, "service.PopularPosts")` |
+| Inserts a statement | Renders nothing: `tracer.Start(ctx, "service.PopularPosts")` |
 | Looks for an existing statement | Accepts any number of arguments in its place |
 | Updates a statement | Keeps the arguments in its place, and updates the rest of the call |
 
@@ -373,12 +384,12 @@ So a statement that a user extended stays as it is, and only its span name follo
 
 ```go
 // Before the rename, from PopularPosts to TrendingPosts
-ctx, span := otel.Tracer("example.com/app/service").Start(ctx, "service.PopularPosts",
+ctx, span := tracer.Start(ctx, "service.PopularPosts",
 	trace.WithAttributes(attribute.Int("user.id", user.ID)),
 )
 
 // After ctxweaver runs again
-ctx, span := otel.Tracer("example.com/app/service").Start(ctx, "service.TrendingPosts",
+ctx, span := tracer.Start(ctx, "service.TrendingPosts",
 	trace.WithAttributes(attribute.Int("user.id", user.ID)),
 )
 ```
@@ -410,10 +421,8 @@ template: |
   {{- else -}}
     {{- $name = printf "%s.%s" .PackageName $base -}}
   {{- end -}}
-  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{$name | quote}})
+  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{$name | quote}})
   defer span.End()
-imports:
-  - go.opentelemetry.io/otel
 ```
 
 This gives you full control over the naming format. Available variables for building custom names:
@@ -438,7 +447,7 @@ carriers:
     type: Request
     accessor: .Context()
     template: |
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      ctx, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
       defer span.End()
       {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
 ```
@@ -461,7 +470,7 @@ carriers:
     accessor: .Context()
 ```
 
-[`ctxweaver.example.yaml`](./ctxweaver.example.yaml) has an OpenTelemetry carrier for each of these frameworks:
+[`examples/otel.yaml`](./examples/otel.yaml) has an OpenTelemetry carrier for each of these frameworks. [`examples/datadog.yaml`](./examples/datadog.yaml) writes back the same way:
 
 <table>
 <thead>
@@ -579,6 +588,95 @@ c.Context = ctx
 > [!NOTE]
 > Laravel Go's `*web.Request` needs no carrier. Laravel Go traces each request already. See [ctxweaver for Laravel Go users](./docs/LARAVEL_GO.md).
 
+## Package Files
+
+The OpenTelemetry idiom keeps one tracer per package, in a package-level variable. The templates in this README call `tracer.Start(...)` for that reason. `package_files` writes the variable into each package that holds the woven statement:
+
+```yaml
+# ctxweaver.yaml
+package_files:
+  - filename: ctxweaver_tracer.go
+    template: |
+      var tracer = otel.Tracer({{.PackagePath | quote}})
+    imports:
+      - go.opentelemetry.io/otel
+```
+
+Each package that holds the statement gets this `ctxweaver_tracer.go`:
+
+```go
+// Code generated by ctxweaver. DO NOT EDIT.
+
+package service
+
+import "go.opentelemetry.io/otel"
+
+var tracer = otel.Tracer("github.com/example/myapp/service")
+```
+
+Each entry of `package_files` is one file:
+
+| Option | Type | Required | Description |
+|--------|------|:--------:|-------------|
+| `filename` | `string` | ✅ | The name of the file. It must end in `.go` |
+| `external_test_package` | `bool` | | Puts the file in the external test package. `filename` must then end in `_test.go` |
+| `template` | `string \| {file: string}` | ✅ | Go template for the declarations. ctxweaver writes the header, the package clause and the imports |
+| `imports` | `[]string` | | Import paths of the file |
+
+The template gets `{{.PackageName}}` and `{{.PackagePath}}`. The other [variables](#available-variables) are empty.
+
+> [!TIP]
+> Start each file name with `ctxweaver_`, as the examples do. Then it does not take the name of a file you write, such as your own `tracer.go`. ctxweaver never overwrites such a file. It reports an error instead.
+
+ctxweaver decides on each package from the files as they are after the run:
+
+| The package | ctxweaver |
+|-------------|-----------|
+| Holds the statement | Writes its files, or leaves each one that is up to date |
+| Holds no statement | Leaves the files as they are. With `-remove`, removes them |
+| Has a file of that name that ctxweaver did not write | Reports an error, and leaves the file |
+
+A package holds the statement when any of its functions does. That includes the functions ctxweaver leaves unchanged, such as one with [`//ctxweaver:skip`](#ctxweaverskip).
+
+Each file joins one package:
+
+| The entry | Package clause | Compiled into |
+|-----------|----------------|---------------|
+| `filename: ctxweaver_tracer.go` | `package service` | The package, and its tests |
+| `filename: ctxweaver_fake_test.go` | `package service` | Its in-package tests only |
+| `filename: ctxweaver_tracer_test.go` with `external_test_package: true` | `package service_test` | The external test package only |
+
+An external test package cannot see what the package declares. So with `test: true`, it needs a file of its own:
+
+```yaml
+package_files:
+  - filename: ctxweaver_tracer.go
+    template: |
+      var tracer = otel.Tracer({{.PackagePath | quote}})
+    imports:
+      - go.opentelemetry.io/otel
+  - filename: ctxweaver_tracer_test.go
+    external_test_package: true
+    template: |
+      var tracer = otel.Tracer({{.PackagePath | quote}})
+    imports:
+      - go.opentelemetry.io/otel
+```
+
+ctxweaver warns when a package holds the statement, but none of the files would compile with its woven code:
+
+| The package | And `package_files` has |
+|-------------|-------------------------|
+| Holds it outside tests | No entry for the package whose name does not end in `_test.go` |
+| Holds it only in in-package tests | No entry for the package |
+| Is an external test package that holds it | No entry with `external_test_package` |
+
+> [!NOTE]
+> ctxweaver writes the package files before the woven files. `goimports` then finds `tracer` in the package, so it adds no import for it.
+
+> [!WARNING]
+> A template with a different structure does not match the statements of the old one. Switching from `otel.Tracer(...).Start(...)` to `tracer.Start(...)` inserts a second statement. Run `-remove` with the old config first, then weave with the new one.
+
 ## Directives
 
 ### `//ctxweaver:skip`
@@ -606,7 +704,7 @@ Statement-level skip, as a leading or trailing comment, keeps a matching stateme
 
 ```go
 func handler(ctx context.Context) {
-    ctx, span := otel.Tracer("example.com/app").Start(ctx, "manually.Named") //ctxweaver:skip
+    ctx, span := tracer.Start(ctx, "manually.Named") //ctxweaver:skip
     defer span.End()
 }
 ```

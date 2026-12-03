@@ -17,40 +17,31 @@ import (
 type funcCandidate struct {
 	decl  *dst.FuncDecl
 	match *carrier.MatchResult
-}
-
-// shouldSkipCandidate checks if a function declaration should be skipped.
-func shouldSkipCandidate(decl *dst.FuncDecl) bool {
-	if directive.HasSkipDirective(decl.Decorations()) {
-		return true
-	}
-	if decl.Body == nil {
-		return true
-	}
-	return false
+	// frozen is set by a skip directive on the function. Its body is only
+	// read, to tell whether it holds the statement.
+	frozen bool
 }
 
 // processCandidates collects and processes the candidate functions in the DST
-// file. Relies on dst.Ident.Path set by NewDecoratorFromPackage for import
-// resolution.
+// file. It reports whether the file changed, and whether any function holds
+// the statement afterwards. A frozen file is only read. Relies on
+// dst.Ident.Path set by NewDecoratorFromPackage for import resolution.
 //
 // This is the entry point of the candidate pipeline: process.go hands each
 // decorated file here.
 //
 //declscope:shared
-func (p *Processor) processCandidates(df *dst.File, pkgPath string) (bool, error) {
-	candidates := p.collectCandidates(df)
-
-	var modified bool
-	for _, c := range candidates {
-		m, err := p.processCandidate(c, df, pkgPath)
+func (p *Processor) processCandidates(df *dst.File, pkgPath string, frozen bool) (modified, holds bool, err error) {
+	for _, c := range p.collectCandidates(df) {
+		c.frozen = c.frozen || frozen
+		m, h, err := p.processCandidate(c, df, pkgPath)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		modified = modified || m
+		holds = holds || h
 	}
-
-	return modified, nil
+	return modified, holds, nil
 }
 
 // candidateMatchesFilter checks if a function matches the configured filter.
@@ -89,15 +80,12 @@ func (p *Processor) collectCandidates(df *dst.File) []funcCandidate {
 			return true
 		}
 
-		if shouldSkipCandidate(decl) {
-			return true
-		}
-
-		if !p.candidateMatchesFilter(decl) {
+		if decl.Body == nil || !p.candidateMatchesFilter(decl) {
 			return true
 		}
 
 		if c := p.candidateFor(decl); c != nil {
+			c.frozen = directive.HasSkipDirective(decl.Decorations())
 			candidates = append(candidates, *c)
 		}
 
@@ -107,9 +95,11 @@ func (p *Processor) collectCandidates(df *dst.File) []funcCandidate {
 	return candidates
 }
 
-// processCandidate processes a single function candidate:
-// renders the template, detects the required action, and applies it.
-func (p *Processor) processCandidate(c funcCandidate, df *dst.File, pkgPath string) (bool, error) {
+// processCandidate processes a single function candidate: renders the
+// template, detects the required action, and applies it unless the candidate
+// is frozen. It reports whether the body changed, and whether it holds the
+// statement afterwards.
+func (p *Processor) processCandidate(c funcCandidate, df *dst.File, pkgPath string) (modified, holds bool, err error) {
 	vars := template.BuildVars(df, c.decl, pkgPath, c.match.Carrier, c.match.VarName)
 
 	tmpl := p.tmpl
@@ -119,13 +109,17 @@ func (p *Processor) processCandidate(c funcCandidate, df *dst.File, pkgPath stri
 
 	rendered, err := tmpl.Render(vars)
 	if err != nil {
-		return false, fmt.Errorf("function %s: %w", c.decl.Name.Name, err)
+		return false, false, fmt.Errorf("function %s: %w", c.decl.Name.Name, err)
 	}
 
 	action, err := p.detectAction(c.decl.Body, rendered)
 	if err != nil {
-		return false, fmt.Errorf("function %s: %w", c.decl.Name.Name, err)
+		return false, false, fmt.Errorf("function %s: %w", c.decl.Name.Name, err)
 	}
 
-	return action.Apply(c.decl.Body, rendered), nil
+	holds = actionHolds(action, c.frozen)
+	if c.frozen {
+		return false, holds, nil
+	}
+	return action.Apply(c.decl.Body, rendered), holds, nil
 }

@@ -16,6 +16,13 @@
       },
       "description": "Import paths to add when the template is inserted"
     },
+    "package_files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/package_file"
+      },
+      "description": "Files written into each package that holds the woven statement, such as one that declares a package-level tracer"
+    },
     "packages": {
       "$ref": "#/$defs/packages",
       "description": "Package filtering options"
@@ -132,6 +139,49 @@
         }
       },
       "required": ["package", "type"],
+      "additionalProperties": false
+    },
+    "package_file": {
+      "type": "object",
+      "properties": {
+        "filename": {
+          "type": "string",
+          "pattern": "^[^/\\\\]+\\.go$",
+          "description": "Name of the file (e.g., 'tracer.go'). A name ending in _test.go is compiled only into tests"
+        },
+        "external_test_package": {
+          "type": "boolean",
+          "default": false,
+          "description": "Put the file in the external test package, whose name ends in _test. The filename must then end in _test.go"
+        },
+        "template": {
+          "$ref": "#/$defs/template",
+          "description": "Go template for the declarations of the file. Supports {{.PackageName}} and {{.PackagePath}}"
+        },
+        "imports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Import paths of the file"
+        }
+      },
+      "required": ["filename", "template"],
+      "if": {
+        "properties": {
+          "external_test_package": {
+            "const": true
+          }
+        },
+        "required": ["external_test_package"]
+      },
+      "then": {
+        "properties": {
+          "filename": {
+            "pattern": "_test\\.go$"
+          }
+        }
+      },
       "additionalProperties": false
     },
     "hooks": {

@@ -17,6 +17,8 @@ import (
 )
 
 // setupTestModule creates a temporary Go module for testing Process.
+//
+//declscope:shared // package_file_test.go builds its modules with it too
 func setupTestModule(t *testing.T, files map[string]string) string {
 	t.Helper()
 	tmpDir := t.TempDir()
@@ -1475,4 +1477,44 @@ func Kept() {
 			t.Errorf("main.go =\n%s\nwant\n%s", got, want)
 		}
 	})
+}
+
+// TestProcess_TemplateErrors checks that a template that fails for a function
+// is reported with the function, and leaves the file as it is.
+func TestProcess_TemplateErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		template string
+		want     string
+	}{
+		{name: "a template that fails to run", template: `defer trace({{.Missing}})`, want: "function Foo: failed to execute template"},
+		{name: "a template that renders no statement", template: `defer trace(`, want: "function Foo: failed to parse rendered statement"},
+	}
+	const src = `package svc
+
+import "context"
+
+func trace(any) {}
+
+func Foo(ctx context.Context) {
+}
+`
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := setupTestModule(t, map[string]string{"svc/svc.go": src})
+			proc := processor.New(config.NewCarrierRegistry(), template.MustParse(tt.template), nil)
+
+			t.Chdir(tmpDir)
+			result, err := proc.Process([]string{"./..."})
+			if err != nil {
+				t.Fatalf("Process failed: %v", err)
+			}
+			if len(result.Errors) != 1 || !strings.Contains(result.Errors[0].Error(), tt.want) {
+				t.Errorf("Errors = %v, want one containing %q", result.Errors, tt.want)
+			}
+			if got, _ := os.ReadFile(filepath.Join(tmpDir, "svc/svc.go")); string(got) != src {
+				t.Errorf("svc.go changed:\n%s", got)
+			}
+		})
+	}
 }

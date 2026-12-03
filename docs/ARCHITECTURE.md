@@ -91,14 +91,18 @@ pkgs, err := packages.Load(cfg, patterns...)
 **Structure**:
 ```yaml
 template: |
-  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  {{.CtxVar}}, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
   defer span.End()
 # Or load from file:
 # template:
 #   file: ./templates/trace.tmpl
 
-imports:
-  - go.opentelemetry.io/otel
+package_files:
+  - filename: ctxweaver_tracer.go
+    template: |
+      var tracer = otel.Tracer({{.PackagePath | quote}})
+    imports:
+      - go.opentelemetry.io/otel
 
 packages:
   patterns:
@@ -125,7 +129,7 @@ carriers:
     type: Request
     accessor: .Context()
     template: |           # Optional: in place of the top-level template
-      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      ctx, span := tracer.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
       defer span.End()
       {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
 
@@ -221,6 +225,35 @@ Future work could generalize this.
 - Explicit flag detection via `flag.Visit()` for boolean overrides
 - No complex merge logic to reason about
 
+### 11. Package Files
+
+**Decision**: `package_files` lists files that ctxweaver writes into each package that holds the woven statement. Each has its own template for its declarations. ctxweaver writes the `Code generated` header, the package clause and the imports.
+
+**Rationale**:
+- The OpenTelemetry idiom is a package-level `var tracer = otel.Tracer(...)`. Without a file per package, the woven `tracer.Start(...)` does not compile.
+- A list lets a package get more than one file, such as a tracer and a meter. Each file has a template of its own, so a test file can declare something else.
+- ctxweaver writes the package clause, so a template does not depend on the package name.
+
+**Rules, and why**:
+
+| Rule | Why |
+|------|-----|
+| A package holds the statement when any of its functions does, after the run | The file must exist exactly while code uses it |
+| Functions under `//ctxweaver:skip`, and files held by a directive warning, are read too | They keep their statements, so they still use the file |
+| A normal run never removes the file | A function ctxweaver did not read may still use it, such as one under a filter that changed. An unused package-level variable still compiles |
+| `-remove` removes a file that nothing holds | Nothing woven uses it any more |
+| A file without the header is never written or removed | ctxweaver must not overwrite code that someone wrote |
+| The file is written before the woven file is | goimports reads the other files of the directory. Without the file, it resolves `tracer` to some package named `tracer` in the module cache. This happened with DataDog's `ddtrace/tracer` |
+| A file joins the package itself, unless `external_test_package` is set | Go puts a `_test.go` file in the package itself unless it says `package p_test`. ctxweaver follows Go |
+| `external_test_package` needs a `_test.go` name | Only a test file can join the external test package |
+| Warn when a package holds the statement, but no file would compile with it | The woven code does not compile, and the run does not fail on it |
+
+**Rejected**:
+- Writing package files at the end of the run. goimports then adds a wrong import, as the table says.
+- One `package_file` with `filename` and `test_filename`. It allowed one file per package, and a single template for both.
+- Telling the external test package from the name alone, by `_test.go`. Then no package file could be a test-only file of the package itself.
+- Putting a test file in the package itself when only its tests are woven, and in the external test package otherwise. Once a non-test file is woven too, two files declare the same name, and the package no longer compiles.
+
 ## File Processing Pipeline
 
 ```
@@ -235,12 +268,12 @@ Future work could generalize this.
    a. Check packages.regexps.only (skip if not matching)
    b. Check packages.regexps.omit (skip if matching)
    c. For each file:
-      - Warn about directives ctxweaver does not read; leave such a file as it is
+      - Warn about directives ctxweaver does not read. Such a file is only read
       - Check file-level skip directive
       - Parse with fresh fset
       - Convert AST → DST
       - For each function:
-        * Check function-level skip directive
+        * Check function-level skip directive (the function is then only read)
         * Check functions.types filter (function/method)
         * Check functions.scopes filter (exported/unexported)
         * Check functions.regexps.only filter
@@ -249,10 +282,12 @@ Future work could generalize this.
         * Render template with variables
         * Detect existing statement
         * Insert/Update/Remove/Skip
+      - If the package now holds the statement, write its package files (package_files)
       - If modified:
         * Convert DST → AST
         * Add imports via astutil
-        * Format and write
+        * Format, run goimports, and write
+   d. With -remove, remove each package file that nothing holds any more
 9. Run post-hooks (if not --no-hooks)
 10. Report results
 ```
