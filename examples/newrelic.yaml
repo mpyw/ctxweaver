@@ -11,6 +11,7 @@
 #   - {{.CtxParam}}          : Name of the parameter that is the context or its carrier (e.g., "ctx", "r", "c")
 #   - {{.FuncName}}          : Function name, qualified with the package name (e.g., "pkg.Func", "pkg.(*Type).Method")
 #   - {{.FullFuncName}}      : Function name, qualified with the import path (e.g., "github.com/user/repo/pkg.Func")
+#   - {{.LocalFuncName}}     : Function name without package, with receiver (e.g., "Func", "(*Type).Method")
 #   - {{.FuncBaseName}}      : Function name without package/receiver (e.g., "Func", "Method")
 #   - {{.PackageName}}       : Package name (e.g., "pkg")
 #   - {{.PackagePath}}       : Full package path (e.g., "github.com/user/repo/pkg")

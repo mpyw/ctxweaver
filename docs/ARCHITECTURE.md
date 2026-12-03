@@ -298,6 +298,7 @@ Future work could generalize this.
 | `CtxParam` | param.Names[0].Name | `ctx`, `r`, `c` |
 | `FuncName` | naming logic | `pkg.(*Service).Method` |
 | `FullFuncName` | naming logic, with pkg.PkgPath | `github.com/example/myapp/pkg.(*Service).Method` |
+| `LocalFuncName` | naming logic, without the package | `(*Service).Method` |
 | `PackageName` | df.Name.Name | `service` |
 | `PackagePath` | pkg.PkgPath | `github.com/example/myapp/pkg/service` |
 | `FuncBaseName` | decl.Name.Name | `Method` |

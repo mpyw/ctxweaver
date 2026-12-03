@@ -58,8 +58,9 @@ func BuildVars(df *dst.File, decl *dst.FuncDecl, pkgPath, paramName string) Vars
 		}
 	}
 
-	// Both names qualify the same name: one with the package name, one with the
-	// import path.
+	// Both qualified names qualify the local name: one with the package name,
+	// one with the import path.
+	vars.LocalFuncName = localName
 	vars.FuncName = vars.PackageName + "." + localName
 	vars.FullFuncName = vars.PackagePath + "." + localName
 
