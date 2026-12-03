@@ -18,7 +18,10 @@ type Action interface {
 }
 
 // skipAction represents no modification needed.
-type skipAction struct{}
+type skipAction struct {
+	// matched reports whether the body holds the statement.
+	matched bool
+}
 
 func (skipAction) Apply(_ *dst.BlockStmt, _ string) bool {
 	return false
@@ -94,14 +97,14 @@ func (p *Processor) detectAction(body *dst.BlockStmt, renderedStmt string) (Acti
 		if allMatch {
 			// Check if first statement has skip directive (manually added, should not be touched)
 			if directive.HasStmtSkipDirective(body.List[i]) {
-				return skipAction{}, nil
+				return skipAction{matched: true}, nil
 			}
 			if p.remove {
 				// In remove mode, remove all matching statements
 				return removeAction{index: i, count: stmtCount}, nil
 			}
 			if allExact {
-				return skipAction{}, nil
+				return skipAction{matched: true}, nil
 			}
 			// Structure matches but content differs - needs update
 			return updateAction{index: i, count: stmtCount}, nil
@@ -113,4 +116,22 @@ func (p *Processor) detectAction(body *dst.BlockStmt, renderedStmt string) (Acti
 		return skipAction{}, nil // Nothing to remove
 	}
 	return insertAction{}, nil
+}
+
+// actionHolds reports whether the body holds the statement once action is
+// applied. A frozen body is left as it is, so then it reports whether the body
+// holds the statement now.
+//
+//declscope:shared // candidate.go tells the package file which packages hold the statement
+func actionHolds(action Action, frozen bool) bool {
+	switch a := action.(type) {
+	case insertAction:
+		return !frozen
+	case removeAction:
+		return frozen
+	case skipAction:
+		return a.matched
+	default:
+		return true
+	}
 }

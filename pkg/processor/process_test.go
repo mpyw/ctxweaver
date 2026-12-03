@@ -17,6 +17,8 @@ import (
 )
 
 // setupTestModule creates a temporary Go module for testing Process.
+//
+//declscope:shared // package_file_test.go builds its modules with it too
 func setupTestModule(t *testing.T, files map[string]string) string {
 	t.Helper()
 	tmpDir := t.TempDir()

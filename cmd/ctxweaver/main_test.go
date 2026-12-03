@@ -428,6 +428,31 @@ carriers:
 		}
 	})
 
+	t.Run("invalid package file template", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
+		config := `template: "defer trace({{.Ctx}})"
+packages:
+  patterns:
+    - ./...
+package_file:
+  filename: tracer.go
+  template: "var tracer = {{.Invalid"
+`
+		if err := os.WriteFile(configPath, []byte(config), 0o644); err != nil {
+			t.Fatalf("failed to write config: %v", err)
+		}
+
+		setup("-config", configPath, "-silent")
+		err := run()
+		if err == nil {
+			t.Fatal("expected error for invalid package file template")
+		}
+		if !strings.Contains(err.Error(), "failed to load package file") {
+			t.Errorf("unexpected error: %v", err)
+		}
+	})
+
 	t.Run("successful run with patterns from config", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")

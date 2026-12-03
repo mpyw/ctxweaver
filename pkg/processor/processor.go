@@ -110,6 +110,7 @@ type Processor struct {
 	// by config.CarrierDef.Key.
 	carrierTmpls map[string]*template.Template
 	imports      []string
+	packageFile  *packageFile    // Written into each package that holds the statement, when set
 	pkgRegexps   CompiledRegexps // Regex patterns for package paths
 	funcFilter   *FuncFilter     // Function filter
 	remove       bool            // Remove mode: remove generated statements instead of adding
@@ -212,6 +213,7 @@ type ProcessResult struct {
 	FilesHeld int
 	Errors    []error
 	// Warnings are problems that do not fail the run, such as a malformed
-	// directive. Each one starts with its file:line position.
+	// directive. Each one starts with its file:line position, or with the
+	// directory it is about.
 	Warnings []string
 }

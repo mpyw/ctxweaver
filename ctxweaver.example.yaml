@@ -59,6 +59,27 @@ template: |
 imports:
   - go.opentelemetry.io/otel
 
+# Package file: a file written into each package that holds the statement
+# (optional). It keeps one tracer per package, in a package-level variable.
+# To use it, start the templates with tracer.Start(...) in place of
+# otel.Tracer(...).Start(...).
+#
+#   - filename      : The file written into the package (must not end in _test.go)
+#   - test_filename : The file written for an external test package (optional, must end in _test.go)
+#   - template      : The declarations of the file, with {{.PackageName}} and {{.PackagePath}}
+#   - imports       : Import paths of the file
+#
+# ctxweaver writes the file, with a "Code generated" header, while the package
+# holds the statement. -remove removes it once the package holds none.
+#
+# package_file:
+#   filename: tracer.go
+#   test_filename: tracer_test.go
+#   template: |
+#     var tracer = otel.Tracer({{.PackagePath | quote}})
+#   imports:
+#     - go.opentelemetry.io/otel
+
 # Package configuration
 packages:
   # Package patterns to process.

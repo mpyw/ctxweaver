@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -904,4 +905,93 @@ functions:
 			t.Errorf("Functions.Scopes[0] = %v, want 'exported'", cfg.Functions.Scopes[0])
 		}
 	})
+}
+
+func TestLoadConfig_PackageFile(t *testing.T) {
+	t.Parallel()
+
+	const base = `template: "defer trace({{.Ctx}})"
+packages:
+  patterns:
+    - ./...
+`
+	tests := []struct {
+		name    string
+		section string
+		want    config.PackageFile
+		wantErr bool
+	}{
+		{
+			name: "every field",
+			section: `package_file:
+  filename: tracer.go
+  test_filename: tracer_test.go
+  template: "var tracer = otel.Tracer({{.PackagePath | quote}})"
+  imports:
+    - go.opentelemetry.io/otel
+`,
+			want: config.PackageFile{
+				Filename:     "tracer.go",
+				TestFilename: "tracer_test.go",
+				Template:     config.Template{Inline: "var tracer = otel.Tracer({{.PackagePath | quote}})"},
+				Imports:      []string{"go.opentelemetry.io/otel"},
+			},
+		},
+		{
+			name: "template from a file",
+			section: `package_file:
+  filename: tracer.go
+  template:
+    file: tracer.tmpl
+`,
+			want: config.PackageFile{Filename: "tracer.go", Template: config.Template{File: "tracer.tmpl"}},
+		},
+		{
+			name:    "missing template",
+			section: "package_file:\n  filename: tracer.go\n",
+			wantErr: true,
+		},
+		{
+			name:    "filename of a test file",
+			section: "package_file:\n  filename: tracer_test.go\n  template: x\n",
+			wantErr: true,
+		},
+		{
+			name:    "filename in a directory",
+			section: "package_file:\n  filename: sub/tracer.go\n  template: x\n",
+			wantErr: true,
+		},
+		{
+			name:    "test_filename that is not a test file",
+			section: "package_file:\n  filename: tracer.go\n  test_filename: tracer2.go\n  template: x\n",
+			wantErr: true,
+		},
+		{
+			name:    "unknown field",
+			section: "package_file:\n  filename: tracer.go\n  template: x\n  content: x\n",
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			configPath := filepath.Join(t.TempDir(), "ctxweaver.yaml")
+			if err := os.WriteFile(configPath, []byte(base+tt.section), 0o644); err != nil {
+				t.Fatalf("failed to write config file: %v", err)
+			}
+			cfg, err := config.LoadConfig(configPath)
+			if tt.wantErr {
+				if err == nil {
+					t.Error("LoadConfig() error = nil, want an error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LoadConfig() error = %v", err)
+			}
+			if !reflect.DeepEqual(cfg.PackageFile, tt.want) {
+				t.Errorf("PackageFile = %+v, want %+v", cfg.PackageFile, tt.want)
+			}
+		})
+	}
 }

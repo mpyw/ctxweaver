@@ -31,6 +31,26 @@ func (c CarrierDef) BuildContextExpr(varName string) string {
 	return varName + c.Accessor
 }
 
+// PackageFile defines a file that ctxweaver writes into each package that
+// holds the woven statement, such as one that declares a package-level tracer.
+type PackageFile struct {
+	// Filename is the file written into the package itself.
+	Filename string `yaml:"filename" json:"filename"`
+	// TestFilename, when set, is the file written for an external test package,
+	// one whose name ends in _test. It must end in _test.go.
+	TestFilename string `yaml:"test_filename" json:"test_filename,omitempty"`
+	// Template renders the declarations of the file. ctxweaver writes the
+	// header, the package clause and the imports.
+	Template Template `yaml:"template" json:"template"`
+	// Imports are the import paths of the file.
+	Imports []string `yaml:"imports" json:"imports,omitempty"`
+}
+
+// IsSet reports whether a package file is configured.
+func (f PackageFile) IsSet() bool {
+	return f.Filename != ""
+}
+
 // Hooks defines shell commands to run before and after processing.
 type Hooks struct {
 	// Pre are shell commands to run before processing
@@ -146,6 +166,8 @@ type Config struct {
 	Imports []string `yaml:"imports" json:"imports,omitempty"`
 	// Carriers are the types other than context.Context that carry a context
 	Carriers []CarrierDef `yaml:"carriers" json:"carriers,omitempty"`
+	// PackageFile is written into each package that holds the woven statement
+	PackageFile PackageFile `yaml:"package_file" json:"package_file,omitzero"`
 	// Packages defines package filtering options
 	Packages Packages `yaml:"packages" json:"packages"`
 	// Functions defines function filtering options

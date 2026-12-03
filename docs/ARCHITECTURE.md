@@ -221,6 +221,30 @@ Future work could generalize this.
 - Explicit flag detection via `flag.Visit()` for boolean overrides
 - No complex merge logic to reason about
 
+### 11. Package Files
+
+**Decision**: `package_file` writes a file into each package that holds the woven statement. The template renders its declarations. ctxweaver writes the `Code generated` header, the package clause and the imports.
+
+**Rationale**:
+- The OpenTelemetry idiom is a package-level `var tracer = otel.Tracer(...)`. Without a file per package, the woven `tracer.Start(...)` does not compile.
+- ctxweaver writes the package clause, so one template serves both a package and its external test package.
+
+**Rules, and why**:
+
+| Rule | Why |
+|------|-----|
+| A package holds the statement when any of its functions does, after the run | The file must exist exactly while code uses it |
+| Functions under `//ctxweaver:skip`, and files held by a directive warning, are read too | They keep their statements, so they still use the file |
+| A normal run never removes the file | A function ctxweaver did not read may still use it, such as one under a filter that changed. An unused package-level variable still compiles |
+| `-remove` removes a file that nothing holds | Nothing woven uses it any more |
+| A file without the header is never written or removed | ctxweaver must not overwrite code that someone wrote |
+| The file is written before the woven file is | goimports reads the other files of the directory. Without the file, it resolves `tracer` to some package named `tracer` in the module cache. This happened with DataDog's `ddtrace/tracer` |
+| In-package tests use `filename`. Only an external test package uses `test_filename` | An external test package cannot see what the package declares |
+
+**Rejected**:
+- Writing package files at the end of the run. goimports then adds a wrong import, as the table says.
+- `test_filename` in the package itself, for a package where only test files are woven. Once a non-test file is woven too, `filename` declares the same name, and the package no longer compiles.
+
 ## File Processing Pipeline
 
 ```
@@ -235,12 +259,12 @@ Future work could generalize this.
    a. Check packages.regexps.only (skip if not matching)
    b. Check packages.regexps.omit (skip if matching)
    c. For each file:
-      - Warn about directives ctxweaver does not read; leave such a file as it is
+      - Warn about directives ctxweaver does not read. Such a file is only read
       - Check file-level skip directive
       - Parse with fresh fset
       - Convert AST → DST
       - For each function:
-        * Check function-level skip directive
+        * Check function-level skip directive (the function is then only read)
         * Check functions.types filter (function/method)
         * Check functions.scopes filter (exported/unexported)
         * Check functions.regexps.only filter
@@ -249,10 +273,12 @@ Future work could generalize this.
         * Render template with variables
         * Detect existing statement
         * Insert/Update/Remove/Skip
+      - If the package now holds the statement, write its package file (package_file)
       - If modified:
         * Convert DST → AST
         * Add imports via astutil
-        * Format and write
+        * Format, run goimports, and write
+   d. With -remove, remove each package file that nothing holds any more
 9. Run post-hooks (if not --no-hooks)
 10. Report results
 ```

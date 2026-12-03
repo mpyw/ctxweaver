@@ -68,11 +68,16 @@ func createProcessor(cfg *config.Config, tmpl *template.Template, opts *options)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load carriers: %w", err)
 	}
+	packageFile, err := processor.WithPackageFile(cfg.PackageFile)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load package file: %w", err)
+	}
 	return processor.New(
 		config.NewCarrierRegistry(),
 		tmpl,
 		cfg.Imports,
 		carriers,
+		packageFile,
 		processor.WithTest(cfg.Test),
 		processor.WithDryRun(opts.dryRun),
 		processor.WithVerbose(opts.verbose && !opts.silent),

@@ -11,6 +11,7 @@ Guidance for contributors and coding agents working in this repository.
 - **Template-based insertion**: Fully customizable via Go templates
 - **Context carrier detection**: Recognizes `context.Context`, and other types declared in the config, each with an optional template of its own
 - **Package filtering**: Filter packages by patterns and regex (only/omit)
+- **Package files**: Writes a file, such as one that declares a package-level tracer, into each package that holds the woven statement
 - **Function filtering**: Filter functions by type, scope, and regex patterns
 - **Statement detection**: Detects existing statements and updates them when function names change
 - **Comment preservation**: Uses DST (Decorated Syntax Tree) to preserve comments and formatting
@@ -64,6 +65,7 @@ ctxweaver/
 4. **context.Context is the only built-in carrier**: Other carriers come from the config. Whether a carrier needs the new context written back depends on the tracing library, so it belongs in the carrier's template. See `docs/ARCHITECTURE.md`
 5. **First carrier parameter, in any position**: The first parameter that is a carrier is used, so `func(w http.ResponseWriter, r *http.Request)` is woven for `r`
 6. **No import ordering**: Uses external tools (`goimports`/`gci`) for import formatting
+7. **Package files are written before the woven files**: goimports reads the other files of the directory. If `tracer.go` is not there yet, it imports some package named `tracer` from the module cache. A normal run never removes a package file. Only `-remove` does. See `docs/ARCHITECTURE.md`
 
 ### File Processing Pipeline
 
@@ -80,15 +82,17 @@ ctxweaver/
       - Parse with fresh fset
       - Convert AST → DST
       - For each function:
-        - Check function-level skip
+        - Check function-level skip (the function is then only read)
         - Check function filter (types, scopes, regexps)
         - Find the first parameter that is a carrier
         - Render template with variables
         - Detect existing statement
         - Insert/Update/Skip
+      - If the package now holds the statement, write its package file
       - If modified:
         - Add imports via astutil
-        - Format and write
+        - Format, run goimports, and write
+   c. With -remove, remove each package file that nothing holds any more
 7. Report results
 ```
 

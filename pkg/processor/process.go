@@ -40,6 +40,7 @@ func (p *Processor) Process(patterns []string) (*ProcessResult, error) {
 	result := &ProcessResult{}
 	warned := make(map[string]bool)
 	held := make(map[string]bool)
+	dirs := make(packageFileDirs)
 
 	for _, pkg := range pkgs {
 		if len(pkg.Errors) > 0 {
@@ -87,27 +88,40 @@ func (p *Processor) Process(patterns []string) (*ProcessResult, error) {
 			}
 			// ctxweaver cannot tell what a directive it does not read was
 			// meant to do, so it leaves the file as it is.
-			if len(warnings) > 0 {
-				if !held[filename] {
-					held[filename] = true
-					result.FilesHeld++
-				}
-				continue
+			frozen := len(warnings) > 0
+			if frozen && !held[filename] {
+				held[filename] = true
+				result.FilesHeld++
 			}
 
-			modified, err := p.processFile(pkg, dec, file, filename)
+			woven, holds, err := p.processFile(pkg, dec, file, filename, frozen)
 			if err != nil {
 				result.Errors = append(result.Errors, fmt.Errorf("%s: %w", filename, err))
 				continue
 			}
+			// The package file goes first. goimports would otherwise
+			// resolve a name it declares, such as tracer, to some package
+			// of that name.
+			if p.packageFile != nil {
+				p.packageFileNote(dirs, pkg, filename, holds, result)
+			}
+			if woven == nil {
+				continue
+			}
+			if err := p.processWrite(filename, woven); err != nil {
+				result.Errors = append(result.Errors, fmt.Errorf("%s: %w", filename, err))
+				continue
+			}
 
-			if modified {
-				result.FilesModified++
-				if p.verbose {
-					fmt.Printf("modified: %s\n", filename)
-				}
+			result.FilesModified++
+			if p.verbose {
+				fmt.Printf("modified: %s\n", filename)
 			}
 		}
+	}
+
+	if p.packageFile != nil {
+		p.packageFileFinish(dirs, result)
 	}
 
 	return result, nil
@@ -151,30 +165,31 @@ func processDirectiveWarnings(fset *token.FileSet, file *ast.File) []string {
 	return warnings
 }
 
-func (p *Processor) processFile(pkg *packages.Package, dec *decorator.Decorator, astFile *ast.File, filename string) (bool, error) {
+// processFile weaves one file. It returns the woven source, or nil when the
+// file does not change, and reports whether the file holds the statement
+// afterwards. A frozen file is only read, as is one with a file-level skip
+// directive.
+func (p *Processor) processFile(pkg *packages.Package, dec *decorator.Decorator, astFile *ast.File, filename string, frozen bool) (woven []byte, holds bool, err error) {
 	// Skip generated files (files with "// Code generated" comment)
 	if ast.IsGenerated(astFile) {
-		return false, nil
+		return nil, false, nil
 	}
 
 	// Convert to DST using type-resolved decorator (sets dst.Ident.Path automatically)
 	df, err := dec.DecorateFile(astFile)
 	if err != nil {
-		return false, fmt.Errorf("failed to decorate file: %w", err)
+		return nil, false, fmt.Errorf("failed to decorate file: %w", err)
 	}
 
-	// Check for file-level skip directive
-	if directive.HasSkipDirective(df.Decorations()) {
-		return false, nil
-	}
+	frozen = frozen || directive.HasSkipDirective(df.Decorations())
 
 	// Process functions
-	modified, err := p.processCandidates(df, pkg.PkgPath)
+	modified, holds, err := p.processCandidates(df, pkg.PkgPath, frozen)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if !modified {
-		return false, nil
+		return nil, holds, nil
 	}
 
 	// Convert back to AST using package import info. Resolving from
@@ -187,7 +202,7 @@ func (p *Processor) processFile(pkg *packages.Package, dec *decorator.Decorator,
 	restorer := decorator.NewRestorerWithImports(pkg.PkgPath, guess.WithMap(resolver))
 	f, err := restorer.RestoreFile(df)
 	if err != nil {
-		return false, fmt.Errorf("failed to restore file: %w", err)
+		return nil, false, fmt.Errorf("failed to restore file: %w", err)
 	}
 	fset := restorer.Fset
 
@@ -199,13 +214,17 @@ func (p *Processor) processFile(pkg *packages.Package, dec *decorator.Decorator,
 	// Format
 	var buf bytes.Buffer
 	if err := format.Node(&buf, fset, f); err != nil {
-		return false, fmt.Errorf("failed to format file: %w", err)
+		return nil, false, fmt.Errorf("failed to format file: %w", err)
 	}
-	formatted := processLineDirectives(pkg.Fset, astFile, buf.Bytes())
+	return processLineDirectives(pkg.Fset, astFile, buf.Bytes()), holds, nil
+}
 
+// processWrite cleans up the imports of the woven source, then writes it to
+// filename unless this is a dry run.
+func (p *Processor) processWrite(filename string, woven []byte) error {
 	// Clean up unused imports using goimports
 	// This handles the case where template changes make old imports unused
-	result, err := imports.Process(filename, formatted, &imports.Options{
+	result, err := imports.Process(filename, woven, &imports.Options{
 		Comments:   true,
 		TabIndent:  true,
 		TabWidth:   8,
@@ -213,17 +232,16 @@ func (p *Processor) processFile(pkg *packages.Package, dec *decorator.Decorator,
 	})
 	if err != nil {
 		// If goimports fails, use the formatted output without cleanup
-		result = formatted
+		result = woven
 	}
 
-	// Write if not dry run
-	if !p.dryRun {
-		if err := os.WriteFile(filename, result, 0o644); err != nil {
-			return false, fmt.Errorf("failed to write file: %w", err)
-		}
+	if p.dryRun {
+		return nil
 	}
-
-	return true, nil
+	if err := os.WriteFile(filename, result, 0o644); err != nil {
+		return fmt.Errorf("failed to write file: %w", err)
+	}
+	return nil
 }
 
 // processLineDirectives moves each //line directive of orig back to column 1
