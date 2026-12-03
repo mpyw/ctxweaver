@@ -55,7 +55,7 @@ func TestCLI_Integration(t *testing.T) {
 	t.Run("with valid config", func(t *testing.T) {
 		// Create a minimal config
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -110,7 +110,7 @@ func Foo(ctx context.Context) {
 	t.Run("malformed directive warns without failing", func(t *testing.T) {
 		dir := t.TempDir()
 		configPath := filepath.Join(dir, "ctxweaver.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -155,7 +155,7 @@ func Foo(ctx context.Context) {
 
 	t.Run("pre hook failure", func(t *testing.T) {
 		configPath := filepath.Join(tmpDir, "hook_fail.yaml")
-		config := `template: "defer trace({{.Ctx}})"
+		config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -194,7 +194,7 @@ func TestCLI_ConfigOverride(t *testing.T) {
 
 	// Create config with test: true
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-	config := `template: "defer trace({{.Ctx}})"
+	config := `template: "defer trace({{.CtxParam}})"
 imports: []
 packages:
   patterns:
@@ -245,7 +245,7 @@ func TestCLI_LineDirectives(t *testing.T) {
 		t.Fatalf("failed to build: %v\n%s", err, out)
 	}
 
-	const config = "template: |\n  _ = {{.Ctx}}\npackages:\n  patterns:\n    - ./...\n"
+	const config = "template: |\n  _ = {{.CtxParam}}\npackages:\n  patterns:\n    - ./...\n"
 	const goMod = "module example.com/repro\n\ngo 1.22\n"
 	// The modules have no dependencies, so go needs no network.
 	env := append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOFLAGS=")
@@ -462,7 +462,7 @@ func TestCLI_DirectiveForms(t *testing.T) {
 		t.Fatalf("failed to build: %v\n%s", err, out)
 	}
 
-	const config = "template: |\n  defer trace({{.Ctx}}, {{.FuncName | quote}})()\npackages:\n  patterns:\n    - ./...\n"
+	const config = "template: |\n  defer trace({{.CtxParam}}, {{.FuncName | quote}})()\npackages:\n  patterns:\n    - ./...\n"
 	const goMod = "module example.com/repro\n\ngo 1.22\n"
 	const traceGo = "package p\n\nfunc trace(_ any, name string) func() { return func() {} }\n"
 	// The module has no dependencies, so go needs no network.

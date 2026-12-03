@@ -18,7 +18,7 @@ func TestNewCarrierRegistry(t *testing.T) {
 
 	r := config.NewCarrierRegistry()
 
-	if c, ok := r.Lookup("context", "Context"); !ok || c.Accessor != "" {
+	if c, ok := r.Lookup("context", "Context"); !ok || c.Template.IsSet() {
 		t.Errorf("Lookup(context, Context) = %+v, %v; want the built-in carrier", c, ok)
 	}
 
@@ -37,43 +37,6 @@ func TestNewCarrierRegistry(t *testing.T) {
 	}
 }
 
-func TestCarrierDef_BuildContextExpr(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]struct {
-		carrier config.CarrierDef
-		varName string
-		want    string
-	}{
-		"context.Context": {
-			carrier: config.CarrierDef{Accessor: ""},
-			varName: "ctx",
-			want:    "ctx",
-		},
-		"echo.Context": {
-			carrier: config.CarrierDef{Accessor: ".Request().Context()"},
-			varName: "c",
-			want:    "c.Request().Context()",
-		},
-		"cli.Context": {
-			carrier: config.CarrierDef{Accessor: ".Context"},
-			varName: "cliCtx",
-			want:    "cliCtx.Context",
-		},
-	}
-
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			got := tt.carrier.BuildContextExpr(tt.varName)
-			if got != tt.want {
-				t.Errorf("BuildContextExpr() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestLoadConfig(t *testing.T) {
 	t.Parallel()
 
@@ -82,7 +45,7 @@ func TestLoadConfig(t *testing.T) {
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
 	configContent := `template: |
-  defer apm.StartSegment({{.Ctx}}, {{.FuncName | quote}}).End()
+  defer apm.StartSegment({{.CtxParam}}, {{.FuncName | quote}}).End()
 
 imports:
   - github.com/example/myapp/internal/apm
@@ -90,7 +53,8 @@ imports:
 carriers:
   - package: github.com/example/custom
     type: Context
-    accessor: .GetContext()
+    template: |
+      defer apm.StartSegment({{.CtxParam}}.GetContext(), {{.FuncName | quote}}).End()
 
 packages:
   patterns:
@@ -108,7 +72,7 @@ test: true
 	}
 
 	// Check template
-	expectedTemplate := "defer apm.StartSegment({{.Ctx}}, {{.FuncName | quote}}).End()\n"
+	expectedTemplate := "defer apm.StartSegment({{.CtxParam}}, {{.FuncName | quote}}).End()\n"
 	tmplContent, err := cfg.Template.Content()
 	if err != nil {
 		t.Fatalf("Template.Content() error = %v", err)
@@ -127,7 +91,7 @@ test: true
 		t.Errorf("Carriers count = %d, want 1", len(cfg.Carriers))
 	} else {
 		c := cfg.Carriers[0]
-		if c.Package != "github.com/example/custom" || c.Type != "Context" || c.Accessor != ".GetContext()" || c.Template.IsSet() {
+		if c.Package != "github.com/example/custom" || c.Type != "Context" || !c.Template.IsSet() {
 			t.Errorf("Carrier = %+v, unexpected", c)
 		}
 	}
@@ -150,7 +114,7 @@ func TestLoadConfig_WithTemplateFile(t *testing.T) {
 
 	// Create template file
 	templatePath := filepath.Join(tmpDir, "template.txt")
-	templateContent := "defer trace({{.Ctx}})"
+	templateContent := "defer trace({{.CtxParam}})"
 	if err := os.WriteFile(templatePath, []byte(templateContent), 0o644); err != nil {
 		t.Fatalf("failed to write template file: %v", err)
 	}
@@ -210,7 +174,7 @@ func TestLoadConfig_UnknownField(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -235,7 +199,7 @@ func TestLoadConfig_InvalidCarrier_MissingPackage(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -261,7 +225,7 @@ func TestLoadConfig_InvalidCarrier_MissingType(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -287,7 +251,7 @@ func TestLoadConfig_InvalidCarrier_UnknownField(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -312,7 +276,7 @@ func TestLoadConfig_InvalidHooks_UnknownField(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -368,7 +332,7 @@ func TestLoadConfig_InvalidYAML(t *testing.T) {
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
 	// Invalid YAML syntax (bad indentation, unclosed quote)
-	configContent := `template: "defer trace({{.Ctx}})
+	configContent := `template: "defer trace({{.CtxParam}})
   imports:
 - broken
 `
@@ -388,7 +352,7 @@ func TestLoadConfig_WithHooks(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -421,7 +385,7 @@ func TestLoadConfig_WithPackageRegexps(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -455,7 +419,7 @@ func TestLoadConfig_WithFunctions(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -506,8 +470,8 @@ func TestTemplate_UnmarshalYAML(t *testing.T) {
 	}{
 		{
 			name:       "inline string",
-			yaml:       `template: "defer trace({{.Ctx}})"`,
-			wantInline: "defer trace({{.Ctx}})",
+			yaml:       `template: "defer trace({{.CtxParam}})"`,
+			wantInline: "defer trace({{.CtxParam}})",
 		},
 		{
 			name:     "file reference",
@@ -517,8 +481,8 @@ func TestTemplate_UnmarshalYAML(t *testing.T) {
 		{
 			name: "multiline inline",
 			yaml: `template: |
-  defer trace({{.Ctx}})`,
-			wantInline: "defer trace({{.Ctx}})\n",
+  defer trace({{.CtxParam}})`,
+			wantInline: "defer trace({{.CtxParam}})\n",
 		},
 	}
 
@@ -641,12 +605,12 @@ func TestTemplate_MarshalYAML(t *testing.T) {
 	t.Run("marshal inline template", func(t *testing.T) {
 		t.Parallel()
 
-		tmpl := config.Template{Inline: "defer trace({{.Ctx}})"}
+		tmpl := config.Template{Inline: "defer trace({{.CtxParam}})"}
 		result, err := tmpl.MarshalYAML()
 		if err != nil {
 			t.Fatalf("MarshalYAML() error = %v", err)
 		}
-		if result != "defer trace({{.Ctx}})" {
+		if result != "defer trace({{.CtxParam}})" {
 			t.Errorf("MarshalYAML() = %v, want inline string", result)
 		}
 	})
@@ -674,26 +638,23 @@ func TestLoadConfig_CarrierTemplate(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	templatePath := filepath.Join(tmpDir, "request.tmpl")
-	if err := os.WriteFile(templatePath, []byte("defer trace({{.Ctx}})"), 0o644); err != nil {
+	if err := os.WriteFile(templatePath, []byte("defer trace({{.CtxParam}})"), 0o644); err != nil {
 		t.Fatalf("failed to write template file: %v", err)
 	}
 
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
 carriers:
   - package: github.com/example/inline
     type: Context
-    template: "defer inline({{.Ctx}})"
+    template: "defer inline({{.CtxParam}})"
   - package: github.com/example/file
     type: Context
     template:
       file: ` + templatePath + `
-  - package: github.com/example/none
-    type: Context
-    accessor: .Ctx()
 `
 	if err := os.WriteFile(configPath, []byte(configContent), 0o644); err != nil {
 		t.Fatalf("failed to write config file: %v", err)
@@ -703,28 +664,21 @@ carriers:
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
-	if len(cfg.Carriers) != 3 {
-		t.Fatalf("Carriers count = %d, want 3", len(cfg.Carriers))
+	if len(cfg.Carriers) != 2 {
+		t.Fatalf("Carriers count = %d, want 2", len(cfg.Carriers))
 	}
 
 	tests := map[string]struct {
 		carrier config.CarrierDef
-		want    string // empty: no template of its own
+		want    string
 	}{
-		"inline": {carrier: cfg.Carriers[0], want: "defer inline({{.Ctx}})"},
-		"file":   {carrier: cfg.Carriers[1], want: "defer trace({{.Ctx}})"},
-		"none":   {carrier: cfg.Carriers[2]},
+		"inline": {carrier: cfg.Carriers[0], want: "defer inline({{.CtxParam}})"},
+		"file":   {carrier: cfg.Carriers[1], want: "defer trace({{.CtxParam}})"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if !tt.carrier.Template.IsSet() {
-				if tt.want != "" {
-					t.Errorf("Template.IsSet() = false, want true")
-				}
-				return
-			}
 			got, err := tt.carrier.Template.Content()
 			if err != nil {
 				t.Fatalf("Template.Content() error = %v", err)
@@ -736,12 +690,62 @@ carriers:
 	}
 }
 
+// TestLoadConfig_CarrierWithoutTemplateRejected checks that a carrier must
+// have a template: only context.Context uses the top-level one.
+func TestLoadConfig_CarrierWithoutTemplateRejected(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
+	configContent := `template: "defer trace({{.CtxParam}})"
+packages:
+  patterns:
+    - ./...
+carriers:
+  - package: net/http
+    type: Request
+`
+	if err := os.WriteFile(configPath, []byte(configContent), 0o644); err != nil {
+		t.Fatalf("failed to write config file: %v", err)
+	}
+
+	if _, err := config.LoadConfig(configPath); err == nil {
+		t.Error("LoadConfig() error = nil, want an error for a carrier without a template")
+	}
+}
+
+// TestLoadConfig_AccessorRejected checks that the removed accessor field is an
+// error, not silently ignored.
+func TestLoadConfig_AccessorRejected(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
+	configContent := `template: "defer trace({{.CtxParam}})"
+packages:
+  patterns:
+    - ./...
+carriers:
+  - package: net/http
+    type: Request
+    accessor: .Context()
+    template: "defer trace({{.CtxParam}}.Context())"
+`
+	if err := os.WriteFile(configPath, []byte(configContent), 0o644); err != nil {
+		t.Fatalf("failed to write config file: %v", err)
+	}
+
+	if _, err := config.LoadConfig(configPath); err == nil {
+		t.Error("LoadConfig() error = nil, want an error for the removed accessor field")
+	}
+}
+
 func TestLoadConfig_CarriersObjectFormRejected(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-	configContent := `template: "defer trace({{.Ctx}})"
+	configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -770,7 +774,7 @@ func TestLoadConfig_DefaultValues(t *testing.T) {
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
 		// Config without functions section
-		configContent := `template: "defer trace({{.Ctx}})"
+		configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -810,7 +814,7 @@ packages:
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
 		// Config without functions section
-		configContent := `template: "defer trace({{.Ctx}})"
+		configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -849,7 +853,7 @@ packages:
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-		configContent := `template: "defer trace({{.Ctx}})"
+		configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -881,7 +885,7 @@ functions:
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 
-		configContent := `template: "defer trace({{.Ctx}})"
+		configContent := `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...
@@ -911,7 +915,7 @@ functions:
 func TestLoadConfig_PackageFiles(t *testing.T) {
 	t.Parallel()
 
-	const base = `template: "defer trace({{.Ctx}})"
+	const base = `template: "defer trace({{.CtxParam}})"
 packages:
   patterns:
     - ./...

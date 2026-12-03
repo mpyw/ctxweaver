@@ -15,14 +15,12 @@ func TestMatch(t *testing.T) {
 	// Create a test registry with known carriers
 	registry := config.NewCarrierRegistry()
 	registry.Register(config.CarrierDef{
-		Package:  "net/http",
-		Type:     "Request",
-		Accessor: ".Context()",
+		Package: "net/http",
+		Type:    "Request",
 	})
 	registry.Register(config.CarrierDef{
-		Package:  "github.com/labstack/echo/v4",
-		Type:     "Context",
-		Accessor: ".Request().Context()",
+		Package: "github.com/labstack/echo/v4",
+		Type:    "Context",
 	})
 
 	tests := map[string]struct {
@@ -51,9 +49,8 @@ func TestMatch(t *testing.T) {
 				Type:  &dst.Ident{Name: "Request", Path: "net/http"},
 			},
 			wantCarrier: config.CarrierDef{
-				Package:  "net/http",
-				Type:     "Request",
-				Accessor: ".Context()",
+				Package: "net/http",
+				Type:    "Request",
 			},
 			wantVarName: "r",
 			wantMatch:   true,
@@ -66,9 +63,8 @@ func TestMatch(t *testing.T) {
 				},
 			},
 			wantCarrier: config.CarrierDef{
-				Package:  "net/http",
-				Type:     "Request",
-				Accessor: ".Context()",
+				Package: "net/http",
+				Type:    "Request",
 			},
 			wantVarName: "req",
 			wantMatch:   true,
@@ -82,9 +78,8 @@ func TestMatch(t *testing.T) {
 				},
 			},
 			wantCarrier: config.CarrierDef{
-				Package:  "github.com/labstack/echo/v4",
-				Type:     "Context",
-				Accessor: ".Request().Context()",
+				Package: "github.com/labstack/echo/v4",
+				Type:    "Context",
 			},
 			wantVarName: "c",
 			wantMatch:   true,
@@ -100,9 +95,8 @@ func TestMatch(t *testing.T) {
 				},
 			},
 			wantCarrier: config.CarrierDef{
-				Package:  "net/http",
-				Type:     "Request",
-				Accessor: ".Context()",
+				Package: "net/http",
+				Type:    "Request",
 			},
 			wantVarName: "ctx",
 			wantMatch:   true,
@@ -182,9 +176,6 @@ func TestMatch(t *testing.T) {
 			}
 			if result.Carrier.Type != tt.wantCarrier.Type {
 				t.Errorf("Match() Carrier.Type = %q, want %q", result.Carrier.Type, tt.wantCarrier.Type)
-			}
-			if result.Carrier.Accessor != tt.wantCarrier.Accessor {
-				t.Errorf("Match() Carrier.Accessor = %q, want %q", result.Carrier.Accessor, tt.wantCarrier.Accessor)
 			}
 		})
 	}

@@ -4,8 +4,6 @@ import (
 	"testing"
 
 	"github.com/dave/dst"
-
-	"github.com/mpyw/ctxweaver/pkg/config"
 )
 
 func TestBuildVars(t *testing.T) {
@@ -13,7 +11,6 @@ func TestBuildVars(t *testing.T) {
 		file     *dst.File
 		decl     *dst.FuncDecl
 		pkgPath  string
-		carrier  config.CarrierDef
 		varName  string
 		expected Vars
 	}{
@@ -24,11 +21,9 @@ func TestBuildVars(t *testing.T) {
 				Type: &dst.FuncType{},
 			},
 			pkgPath: "github.com/example/myapp",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:          "ctx",
-				CtxVar:       "ctx",
+				CtxParam:     "ctx",
 				PackageName:  "main",
 				PackagePath:  "github.com/example/myapp",
 				FuncBaseName: "Foo",
@@ -47,11 +42,9 @@ func TestBuildVars(t *testing.T) {
 				},
 			},
 			pkgPath: "github.com/example/myapp/pkg",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:           "ctx",
-				CtxVar:        "ctx",
+				CtxParam:      "ctx",
 				PackageName:   "pkg",
 				PackagePath:   "github.com/example/myapp/pkg",
 				FuncBaseName:  "Transform",
@@ -73,11 +66,9 @@ func TestBuildVars(t *testing.T) {
 				Type: &dst.FuncType{},
 			},
 			pkgPath: "github.com/example/myapp/service",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:               "ctx",
-				CtxVar:            "ctx",
+				CtxParam:          "ctx",
 				PackageName:       "service",
 				PackagePath:       "github.com/example/myapp/service",
 				FuncBaseName:      "Process",
@@ -102,11 +93,9 @@ func TestBuildVars(t *testing.T) {
 				Type: &dst.FuncType{},
 			},
 			pkgPath: "github.com/example/myapp/service",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:          "ctx",
-				CtxVar:       "ctx",
+				CtxParam:     "ctx",
 				PackageName:  "service",
 				PackagePath:  "github.com/example/myapp/service",
 				FuncBaseName: "String",
@@ -135,11 +124,9 @@ func TestBuildVars(t *testing.T) {
 				Type: &dst.FuncType{},
 			},
 			pkgPath: "github.com/example/myapp/container",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:               "ctx",
-				CtxVar:            "ctx",
+				CtxParam:          "ctx",
 				PackageName:       "container",
 				PackagePath:       "github.com/example/myapp/container",
 				FuncBaseName:      "Get",
@@ -168,11 +155,9 @@ func TestBuildVars(t *testing.T) {
 				Type: &dst.FuncType{},
 			},
 			pkgPath: "github.com/example/myapp/wrapper",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:               "ctx",
-				CtxVar:            "ctx",
+				CtxParam:          "ctx",
 				PackageName:       "wrapper",
 				PackagePath:       "github.com/example/myapp/wrapper",
 				FuncBaseName:      "Unwrap",
@@ -201,11 +186,9 @@ func TestBuildVars(t *testing.T) {
 				},
 			},
 			pkgPath: "github.com/example/myapp/registry",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:           "ctx",
-				CtxVar:        "ctx",
+				CtxParam:      "ctx",
 				PackageName:   "registry",
 				PackagePath:   "github.com/example/myapp/registry",
 				FuncBaseName:  "Lookup",
@@ -234,11 +217,9 @@ func TestBuildVars(t *testing.T) {
 				},
 			},
 			pkgPath: "github.com/example/myapp/registry",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:               "ctx",
-				CtxVar:            "ctx",
+				CtxParam:          "ctx",
 				PackageName:       "registry",
 				PackagePath:       "github.com/example/myapp/registry",
 				FuncBaseName:      "Register",
@@ -271,11 +252,9 @@ func TestBuildVars(t *testing.T) {
 				},
 			},
 			pkgPath: "github.com/example/myapp/container",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:               "ctx",
-				CtxVar:            "ctx",
+				CtxParam:          "ctx",
 				PackageName:       "container",
 				PackagePath:       "github.com/example/myapp/container",
 				FuncBaseName:      "Map",
@@ -313,11 +292,9 @@ func TestBuildVars(t *testing.T) {
 				},
 			},
 			pkgPath: "github.com/example/myapp/container",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:               "ctx",
-				CtxVar:            "ctx",
+				CtxParam:          "ctx",
 				PackageName:       "container",
 				PackagePath:       "github.com/example/myapp/container",
 				FuncBaseName:      "Fold",
@@ -343,11 +320,9 @@ func TestBuildVars(t *testing.T) {
 				Type: &dst.FuncType{},
 			},
 			pkgPath: "github.com/example/myapp/service",
-			carrier: config.CarrierDef{},
 			varName: "ctx",
 			expected: Vars{
-				Ctx:               "ctx",
-				CtxVar:            "ctx",
+				CtxParam:          "ctx",
 				PackageName:       "service",
 				PackagePath:       "github.com/example/myapp/service",
 				FuncBaseName:      "Process",
@@ -359,18 +334,16 @@ func TestBuildVars(t *testing.T) {
 				IsPointerReceiver: true,
 			},
 		},
-		"with accessor": {
+		"carrier parameter": {
 			file: &dst.File{Name: &dst.Ident{Name: "handler"}},
 			decl: &dst.FuncDecl{
 				Name: &dst.Ident{Name: "Handle"},
 				Type: &dst.FuncType{},
 			},
 			pkgPath: "github.com/example/myapp/handler",
-			carrier: config.CarrierDef{Accessor: ".Request().Context()"},
 			varName: "c",
 			expected: Vars{
-				Ctx:          "c.Request().Context()",
-				CtxVar:       "c",
+				CtxParam:     "c",
 				PackageName:  "handler",
 				PackagePath:  "github.com/example/myapp/handler",
 				FuncBaseName: "Handle",
@@ -382,13 +355,10 @@ func TestBuildVars(t *testing.T) {
 
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			got := BuildVars(tt.file, tt.decl, tt.pkgPath, tt.carrier, tt.varName)
+			got := BuildVars(tt.file, tt.decl, tt.pkgPath, tt.varName)
 
-			if got.Ctx != tt.expected.Ctx {
-				t.Errorf("Ctx = %q, want %q", got.Ctx, tt.expected.Ctx)
-			}
-			if got.CtxVar != tt.expected.CtxVar {
-				t.Errorf("CtxVar = %q, want %q", got.CtxVar, tt.expected.CtxVar)
+			if got.CtxParam != tt.expected.CtxParam {
+				t.Errorf("CtxParam = %q, want %q", got.CtxParam, tt.expected.CtxParam)
 			}
 			if got.PackageName != tt.expected.PackageName {
 				t.Errorf("PackageName = %q, want %q", got.PackageName, tt.expected.PackageName)

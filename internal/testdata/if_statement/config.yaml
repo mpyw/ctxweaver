@@ -1,5 +1,5 @@
 template: |
-  if txn := newrelic.FromContext({{.Ctx}}); txn != nil {
+  if txn := newrelic.FromContext({{.CtxParam}}); txn != nil {
   	defer txn.StartSegment({{.FuncName | quote}}).End()
   }
 imports:

@@ -1,5 +1,5 @@
 template: |
-  span, {{.CtxVar}} := tracer.StartSpanFromContext({{.Ctx}}, {{.FuncName | quote}})
+  span, {{.CtxParam}} := tracer.StartSpanFromContext({{.CtxParam}}, {{.FuncName | quote}})
   defer span.Finish()
 imports:
   - "gopkg.in/DataDog/dd-trace-go.v1/ddtrace/tracer"

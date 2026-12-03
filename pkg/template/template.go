@@ -15,10 +15,9 @@ import (
 
 // Vars holds the variables available in templates.
 type Vars struct {
-	// Ctx is the expression to access context.Context (e.g., "ctx", "c.Request().Context()")
-	Ctx string
-	// CtxVar is the name of the context parameter variable (e.g., "ctx", "c")
-	CtxVar string
+	// CtxParam is the name of the parameter that is the context or its carrier
+	// (e.g., "ctx", "r", "c")
+	CtxParam string
 	// FuncName is the function name qualified with the package name (e.g., "pkg.(*Service).Method")
 	FuncName string
 	// FullFuncName is the function name qualified with the import path

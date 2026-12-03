@@ -353,7 +353,7 @@ var logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 		},
 	}
 
-	tmpl := template.MustParse(`defer trace({{.Ctx}})`)
+	tmpl := template.MustParse(`defer trace({{.CtxParam}})`)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// The package must type-check, or ctxweaver skips it.
