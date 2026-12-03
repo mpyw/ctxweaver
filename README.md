@@ -26,7 +26,8 @@ func (s *Service) ProcessOrder(ctx context.Context, orderID string) error {
 
 // After: ctxweaver inserts your template at the top
 func (s *Service) ProcessOrder(ctx context.Context, orderID string) error {
-    defer newrelic.FromContext(ctx).StartSegment("myapp.(*Service).ProcessOrder").End()
+    ctx, span := otel.Tracer("github.com/example/myapp").Start(ctx, "myapp.(*Service).ProcessOrder")
+    defer span.End()
 
     // business logic...
 }
@@ -111,7 +112,25 @@ On Windows, download `ctxweaver_${VERSION}_windows_${ARCH}.zip` and extract `ctx
 
 ## Configuration
 
-ctxweaver uses a YAML configuration file. Create `ctxweaver.yaml` in your project root:
+ctxweaver uses a YAML configuration file. Create `ctxweaver.yaml` in your project root.
+
+**OpenTelemetry**
+
+```yaml
+# ctxweaver.yaml
+template: |
+  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  defer span.End()
+
+imports:
+  - go.opentelemetry.io/otel
+
+packages:
+  patterns:
+    - ./...
+```
+
+**New Relic**
 
 ```yaml
 # ctxweaver.yaml
@@ -124,11 +143,14 @@ imports:
 packages:
   patterns:
     - ./...
-
-test: false
 ```
 
-See [`ctxweaver.example.yaml`](./ctxweaver.example.yaml) for a complete example with all options.
+> [!TIP]
+> The New Relic template fits on one line, because `defer` delays only the last call. Go evaluates `newrelic.FromContext(ctx).StartSegment(...)` at once, which starts the segment. Only `.End()` runs when the function returns.
+
+Both templates weave functions that take a `context.Context`. For other types such as `*http.Request`, see [Context Carriers](#context-carriers).
+
+See [`ctxweaver.example.yaml`](./ctxweaver.example.yaml) for a complete OpenTelemetry example, with all options and a carrier for each common framework.
 
 ### Configuration Options
 
@@ -144,7 +166,7 @@ See [`ctxweaver.example.yaml`](./ctxweaver.example.yaml) for a complete example 
 | `functions.regexps.only` | `[]string` | | `[]` | Only process functions matching these regex patterns |
 | `functions.regexps.omit` | `[]string` | | `[]` | Skip functions matching these regex patterns |
 | `test` | `bool` | | `false` | Whether to process test files (overridden by `-test` flag) |
-| `carriers` | `[]Carrier \| CarriersConfig` | | `[]` | Context carrier configuration (see [Custom Carriers](#custom-carriers)) |
+| `carriers` | `[]Carrier` | | `[]` | Types other than `context.Context` that carry a context (see [Context Carriers](#context-carriers)) |
 | `hooks.pre` | `[]string` | | `[]` | Shell commands to run before processing |
 | `hooks.post` | `[]string` | | `[]` | Shell commands to run after processing |
 
@@ -337,14 +359,13 @@ Some tracing APIs take attributes after the span name. Put `{{rest}}` right afte
 
 ```yaml
 template: |
-  {{.CtxVar}}, span := tracing.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}}); defer span.End()
-imports:
-  - go.laravel.com/tracing
+  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  defer span.End()
 ```
 
 | When ctxweaver | What `{{rest}}` does |
 |----------------|----------------------|
-| Inserts a statement | Renders nothing: `tracing.Start(ctx, "service.PopularPosts")` |
+| Inserts a statement | Renders nothing: `otel.Tracer("example.com/app/service").Start(ctx, "service.PopularPosts")` |
 | Looks for an existing statement | Accepts any number of arguments in its place |
 | Updates a statement | Keeps the arguments in its place, and updates the rest of the call |
 
@@ -352,32 +373,18 @@ So a statement that a user extended stays as it is, and only its span name follo
 
 ```go
 // Before the rename, from PopularPosts to TrendingPosts
-ctx, span := tracing.Start(ctx, "service.PopularPosts", "user.id", user.ID)
+ctx, span := otel.Tracer("example.com/app/service").Start(ctx, "service.PopularPosts",
+	trace.WithAttributes(attribute.Int("user.id", user.ID)),
+)
 
 // After ctxweaver runs again
-ctx, span := tracing.Start(ctx, "service.TrendingPosts", "user.id", user.ID)
+ctx, span := otel.Tracer("example.com/app/service").Start(ctx, "service.TrendingPosts",
+	trace.WithAttributes(attribute.Int("user.id", user.ID)),
+)
 ```
 
 > [!NOTE]
 > `{{rest}}` must follow at least one argument, as it renders its own leading comma. Without `{{rest}}`, an existing statement with more arguments than the template is not recognized, and ctxweaver inserts a second one.
-
-### Basic Example
-
-**New Relic**
-```yaml
-template: |
-  defer newrelic.FromContext({{.Ctx}}).StartSegment({{.FuncName | quote}}).End()
-imports:
-  - github.com/newrelic/go-agent/v3/newrelic
-```
-
-**OpenTelemetry**
-```yaml
-template: |
-  {{.CtxVar}}, span := otel.Tracer({{.PackageName | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}); defer span.End()
-imports:
-  - go.opentelemetry.io/otel
-```
 
 ### Custom Function Name Format
 
@@ -403,9 +410,10 @@ template: |
   {{- else -}}
     {{- $name = printf "%s.%s" .PackageName $base -}}
   {{- end -}}
-  defer newrelic.FromContext({{.Ctx}}).StartSegment({{$name | quote}}).End()
+  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{$name | quote}})
+  defer span.End()
 imports:
-  - github.com/newrelic/go-agent/v3/newrelic
+  - go.opentelemetry.io/otel
 ```
 
 This gives you full control over the naming format. Available variables for building custom names:
@@ -418,61 +426,158 @@ This gives you full control over the naming format. Available variables for buil
 - `{{.IsGenericFunc}}` - `true` if generic function (e.g., `func Foo[T any]()`)
 - `{{.IsGenericReceiver}}` - `true` if generic receiver type (e.g., `func (c *Container[T]) Method()`)
 
-## Built-in Context Carriers
+## Context Carriers
 
-ctxweaver recognizes the following types as context carriers (checks the **first parameter** only):
+A carrier is a parameter type that holds a `context.Context`. ctxweaver weaves a function for the first of its parameters that is a carrier, in any position. So `func(w http.ResponseWriter, r *http.Request)` is woven for `r`.
 
-| Type | Accessor | Notes |
-|------|----------|-------|
-| [`context.Context`](https://pkg.go.dev/context#Context) | (none) | Standard library |
-| [`*http.Request`](https://pkg.go.dev/net/http#Request) | `.Context()` | Standard library |
-| [`echo.Context`](https://pkg.go.dev/github.com/labstack/echo/v4#Context) | `.Request().Context()` | Echo framework |
-| [`*cli.Context`](https://pkg.go.dev/github.com/urfave/cli/v2#Context) | `.Context` | urfave/cli |
-| [`*cobra.Command`](https://pkg.go.dev/github.com/spf13/cobra#Command) | `.Context()` | Cobra |
-| [`*gin.Context`](https://pkg.go.dev/github.com/gin-gonic/gin#Context) | `.Request.Context()` | Gin |
-| [`*fiber.Ctx`](https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx) | `.Context()` | Fiber |
-
-> [!NOTE]
-> Laravel Go's `*web.Request` is not a built-in carrier, on purpose. Laravel Go traces each request already. See [ctxweaver for Laravel Go users](./docs/LARAVEL_GO.md).
-
-### Custom Carriers
-
-Add custom carriers in your config file:
+[`context.Context`](https://pkg.go.dev/context#Context) is the only built-in carrier. Declare any other carrier in your config:
 
 ```yaml
-# Simple form: array of carriers (default carriers remain enabled)
 carriers:
-  - package: github.com/example/myapp/pkg/web
-    type: Context
-    accessor: .Ctx()
+  - package: net/http
+    type: Request
+    accessor: .Context()
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
 ```
-
-To disable default carriers and use only custom ones:
-
-```yaml
-# Extended form: object with custom carriers and default toggle
-carriers:
-  custom:
-    - package: github.com/example/myapp/pkg/web
-      type: Context
-      accessor: .Ctx()
-  default: false  # Disable built-in carriers
-```
-
-#### Carrier Schema
 
 | Field | Type | Required | Description |
 |-------|------|:--------:|-------------|
 | `package` | `string` | ✅ | Import path of the package containing the type |
 | `type` | `string` | ✅ | Name of the type |
-| `accessor` | `string` | | Expression to extract `context.Context` (e.g., `.Context()`) |
+| `accessor` | `string` | | Appended to the variable to get its `context.Context`, as `{{.Ctx}}` (e.g., `.Context()`) |
+| `template` | `string \| {file: string}` | | Template for this carrier, in place of the top-level `template` |
 
-#### CarriersConfig Schema (Extended Form)
+A carrier needs its own template when the top-level one assigns to `{{.CtxVar}}`. The OpenTelemetry template does: `r, span := ...Start(r.Context(), ...)` would assign a `context.Context` to a `*http.Request`, which does not compile. The carrier template above declares a new `ctx` instead, and writes it back to `r`. The functions called after it then get the span.
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `custom` | `[]Carrier` | `[]` | Custom carrier definitions |
-| `default` | `bool` | `true` | Whether to include built-in default carriers |
+A template that only reads the context needs no carrier template. The New Relic template works for every carrier through `accessor` alone:
+
+```yaml
+carriers:
+  - package: net/http
+    type: Request
+    accessor: .Context()
+```
+
+[`ctxweaver.example.yaml`](./ctxweaver.example.yaml) has an OpenTelemetry carrier for each of these frameworks:
+
+<table>
+<thead>
+<tr><th>Carrier</th><th>Context, as <code>accessor</code> gives it</th><th>Written back with</th></tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://pkg.go.dev/net/http#Request"><code>*http.Request</code></a></td>
+<td>
+
+```go
+r.Context()
+```
+
+</td>
+<td>
+
+```go
+r = r.WithContext(ctx)
+```
+
+</td>
+</tr>
+<tr>
+<td><a href="https://pkg.go.dev/github.com/labstack/echo/v4#Context"><code>echo.Context</code></a></td>
+<td>
+
+```go
+c.Request().Context()
+```
+
+</td>
+<td>
+
+```go
+c.SetRequest(c.Request().WithContext(ctx))
+```
+
+</td>
+</tr>
+<tr>
+<td><a href="https://pkg.go.dev/github.com/gin-gonic/gin#Context"><code>*gin.Context</code></a></td>
+<td>
+
+```go
+c.Request.Context()
+```
+
+</td>
+<td>
+
+```go
+c.Request = c.Request.WithContext(ctx)
+```
+
+</td>
+</tr>
+<tr>
+<td><a href="https://pkg.go.dev/github.com/gofiber/fiber/v2#Ctx"><code>*fiber.Ctx</code></a></td>
+<td>
+
+```go
+c.UserContext()
+```
+
+</td>
+<td>
+
+```go
+c.SetUserContext(ctx)
+```
+
+</td>
+</tr>
+<tr>
+<td><a href="https://pkg.go.dev/github.com/spf13/cobra#Command"><code>*cobra.Command</code></a></td>
+<td>
+
+```go
+cmd.Context()
+```
+
+</td>
+<td>
+
+```go
+cmd.SetContext(ctx)
+```
+
+</td>
+</tr>
+<tr>
+<td><a href="https://pkg.go.dev/github.com/urfave/cli/v2#Context"><code>*cli.Context</code></a></td>
+<td>
+
+```go
+c.Context
+```
+
+</td>
+<td>
+
+```go
+c.Context = ctx
+```
+
+</td>
+</tr>
+</tbody>
+</table>
+
+> [!WARNING]
+> Echo, Gin and Fiber share the carrier with the framework. A write-back changes it for the middleware that runs after the handler returns. That middleware then sees the ended span as the current one. Leave HTTP request spans to middleware such as [`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp), and weave only the functions the handlers call.
+
+> [!NOTE]
+> Laravel Go's `*web.Request` needs no carrier. Laravel Go traces each request already. See [ctxweaver for Laravel Go users](./docs/LARAVEL_GO.md).
 
 ## Directives
 
@@ -501,7 +606,8 @@ Statement-level skip, as a leading or trailing comment, keeps a matching stateme
 
 ```go
 func handler(ctx context.Context) {
-    defer newrelic.FromContext(ctx).StartSegment("manually.Named").End() //ctxweaver:skip
+    ctx, span := otel.Tracer("example.com/app").Start(ctx, "manually.Named") //ctxweaver:skip
+    defer span.End()
 }
 ```
 

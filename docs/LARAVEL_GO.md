@@ -99,9 +99,9 @@ A span name such as `feeds:refresh` does not follow the function name. Mark the 
 ctx, span := tracing.Start(ctx, "feeds:refresh") //ctxweaver:skip // a command's root span
 ```
 
-## Why `*web.Request` is not a carrier
+## Why not to add `*web.Request` as a carrier
 
-ctxweaver does not treat `*web.Request` as a context carrier, on purpose:
+Only `context.Context` is a carrier by default. Leave `*web.Request` out of `carriers`:
 
 | Reason | Detail |
 |--------|--------|
@@ -119,4 +119,4 @@ func Ship(r *web.Request) *web.Response {
 ```
 
 > [!CAUTION]
-> Do not add `*web.Request` as a [custom carrier](../README.md#custom-carriers) with this template. Every handler then fails to compile.
+> Do not add `*web.Request` as a [carrier](../README.md#context-carriers) without a template of its own. With the template above, every handler then fails to compile.

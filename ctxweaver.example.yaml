@@ -1,7 +1,11 @@
 # ctxweaver configuration example
 # Copy this file to ctxweaver.yaml and customize for your project.
 
+# ctxweaver configuration example for OpenTelemetry.
+#
 # Template for the statement to insert at the beginning of context-aware functions.
+# It is used for functions that take a context.Context, and for carriers below
+# that have no template of their own.
 #
 # TIP: For Go text/template syntax guide, see: https://docs.gomplate.ca/syntax/
 #
@@ -23,6 +27,8 @@
 # Built-in template functions:
 #   - quote    : Wraps value in double quotes (e.g., {{.FuncName | quote}} -> "pkg.Func")
 #   - backtick : Wraps value in backticks (e.g., {{.FuncName | backtick}} -> `pkg.Func`)
+#   - rest     : Placed right after a call's last argument, keeps arguments added by hand
+#                (e.g., trace.WithAttributes(...)) when ctxweaver updates the statement
 #
 # FuncName format examples:
 #   - Function:                       "service.CreateUser"
@@ -42,13 +48,16 @@
 # Can be specified as:
 #   - Inline string: template: "defer trace({{.Ctx}})"
 #   - File reference: template: { file: ./template.go.tmpl }
+#
+# ctx, span := ... assigns the new context to the context.Context parameter, so
+# the functions it calls get the span.
 template: |
-  defer newrelic.FromContext({{.Ctx}}).StartSegment({{.FuncName | quote}}).End()
+  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  defer span.End()
 
 # Imports to add when the template is inserted.
-# These are automatically added via goimports when a function is instrumented.
 imports:
-  - github.com/newrelic/go-agent/v3/newrelic
+  - go.opentelemetry.io/otel
 
 # Package configuration
 packages:
@@ -94,29 +103,79 @@ packages:
 # Can be overridden by --test flag.
 test: false
 
-# Context carrier configuration.
-# ctxweaver comes with built-in support for common carriers:
-#   - context.Context
-#   - *http.Request (net/http)
-#   - echo.Context (github.com/labstack/echo/v4)
-#   - gin.Context (github.com/gin-gonic/gin)
-#   - fiber.Ctx (github.com/gofiber/fiber/v2)
-#   - cli.Context (github.com/urfave/cli/v2)
-#   - *cobra.Command (github.com/spf13/cobra)
+# Context carriers: types other than context.Context that carry a context.
+# context.Context is the only built-in carrier. Remove the carriers you do not use.
 #
-# Simple form: array of custom carriers (default carriers remain enabled)
-carriers: []
-  # - package: github.com/example/myframework
-  #   type: Context
-  #   accessor: .Context()  # How to extract context.Context from this type
+# A function is woven for the first of its parameters that is a carrier, in any
+# position. So func(w http.ResponseWriter, r *http.Request) is woven for r.
+#
+# Each carrier has:
+#   - package, type : The carrier type
+#   - accessor      : Appended to the variable to get its context.Context, as {{.Ctx}} (optional)
+#   - template      : The template for this carrier, in place of the top-level one (optional)
+#
+# A carrier variable cannot take the new context by assignment, as its type is
+# not context.Context. So each template below declares a new ctx, and writes it
+# back to the carrier. The functions called after it then get the span.
+#
+# WARNING: Echo, Gin and Fiber share the carrier with the framework. Writing
+# back changes it for the middleware that runs after the handler returns, which
+# then sees the ended span. Remove the write-back line if that matters to you.
+# HTTP request spans are best left to middleware such as otelhttp anyway.
+carriers:
+  # *http.Request (net/http)
+  - package: net/http
+    type: Request
+    accessor: .Context()
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)
 
-# Extended form: disable default carriers and use only custom ones
-# carriers:
-#   custom:
-#     - package: github.com/example/myframework
-#       type: Context
-#       accessor: .Context()
-#   default: false  # Set to false to disable built-in carriers
+  # echo.Context (github.com/labstack/echo/v4)
+  - package: github.com/labstack/echo/v4
+    type: Context
+    accessor: .Request().Context()
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}}.SetRequest({{.CtxVar}}.Request().WithContext(ctx))
+
+  # *gin.Context (github.com/gin-gonic/gin)
+  - package: github.com/gin-gonic/gin
+    type: Context
+    accessor: .Request.Context()
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}}.Request = {{.CtxVar}}.Request.WithContext(ctx)
+
+  # *fiber.Ctx (github.com/gofiber/fiber/v2)
+  - package: github.com/gofiber/fiber/v2
+    type: Ctx
+    accessor: .UserContext()
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}}.SetUserContext(ctx)
+
+  # *cobra.Command (github.com/spf13/cobra)
+  - package: github.com/spf13/cobra
+    type: Command
+    accessor: .Context()
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}}.SetContext(ctx)
+
+  # *cli.Context (github.com/urfave/cli/v2)
+  - package: github.com/urfave/cli/v2
+    type: Context
+    accessor: .Context
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+      defer span.End()
+      {{.CtxVar}}.Context = ctx
 
 # Shell commands to run before and after processing.
 # Use --no-hooks flag to skip hooks (useful for CI).
