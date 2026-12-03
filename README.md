@@ -312,6 +312,37 @@ ctxweaver -no-hooks ./...
 |----------|-------------|
 | `quote` | Wraps string in double quotes |
 | `backtick` | Wraps string in backticks |
+| `rest` | Marks where a call may take more arguments, added by hand. See [Arguments Added by Hand](#arguments-added-by-hand) |
+
+### Arguments Added by Hand
+
+Some tracing APIs take attributes after the span name. Put `{{rest}}` right after the last argument of the call to let users add their own:
+
+```yaml
+template: |
+  {{.CtxVar}}, span := tracing.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}}); defer span.End()
+imports:
+  - go.laravel.com/tracing
+```
+
+| When ctxweaver | What `{{rest}}` does |
+|----------------|----------------------|
+| Inserts a statement | Renders nothing: `tracing.Start(ctx, "service.PopularPosts")` |
+| Looks for an existing statement | Accepts any number of arguments in its place |
+| Updates a statement | Keeps the arguments in its place, and updates the rest of the call |
+
+So a statement that a user extended stays as it is, and only its span name follows a rename:
+
+```go
+// Before the rename, from PopularPosts to TrendingPosts
+ctx, span := tracing.Start(ctx, "service.PopularPosts", "user.id", user.ID)
+
+// After ctxweaver runs again
+ctx, span := tracing.Start(ctx, "service.TrendingPosts", "user.id", user.ID)
+```
+
+> [!NOTE]
+> `{{rest}}` must follow at least one argument, as it renders its own leading comma. Without `{{rest}}`, an existing statement with more arguments than the template is not recognized, and ctxweaver inserts a second one.
 
 ### Basic Example
 
@@ -471,7 +502,9 @@ ctxweaver detects if a matching statement already exists and:
 2. **Updates** if the function name in the statement doesn't match (e.g., after rename)
 3. **Inserts** if no matching statement exists
 
-Currently, detection is specific to the `defer XXX.StartSegment(ctx, "name").End()` pattern.
+A statement matches when it has the same structure as the rendered template. Identifiers must be equal, while string and number literals may differ. So a renamed function updates its span name, but a changed variable name gives a new statement. Arguments in place of [`{{rest}}`](#arguments-added-by-hand) are not compared.
+
+An update keeps the comments around each statement it rewrites.
 
 ## Performance
 

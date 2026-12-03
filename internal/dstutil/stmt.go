@@ -16,6 +16,8 @@ func InsertStatements(body *dst.BlockStmt, stmtStr string) bool {
 		return false
 	}
 
+	fillRests(stmts, nil)
+
 	// Add empty line after the last inserted statement
 	stmts[len(stmts)-1].Decorations().After = dst.EmptyLine
 
@@ -35,12 +37,17 @@ func UpdateStatements(body *dst.BlockStmt, index, count int, stmtStr string) boo
 		return false
 	}
 
-	// Each new statement takes the place of the old one at its position, and
-	// keeps that statement's comments and spacing.
+	// Each new statement takes the place of the old one at its position: it
+	// keeps that statement's comments and spacing, and the arguments the user
+	// added in place of each rest placeholder.
 	for j, stmt := range stmts {
+		var rests map[*dst.CallExpr][]dst.Expr
 		if j < count {
-			*stmt.Decorations() = *body.List[index+j].Decorations()
+			old := body.List[index+j]
+			rests = matchRests(stmt, old)
+			*stmt.Decorations() = *old.Decorations()
 		}
+		fillRests([]dst.Stmt{stmt}, rests)
 	}
 
 	// The last new statement keeps the spacing after the last old one

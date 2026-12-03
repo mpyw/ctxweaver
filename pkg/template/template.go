@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+
+	"github.com/mpyw/ctxweaver/internal/dstutil"
 )
 
 // Vars holds the variables available in templates.
@@ -82,5 +84,8 @@ func funcs() template.FuncMap {
 	return template.FuncMap{
 		"quote":    strconv.Quote,
 		"backtick": func(s string) string { return "`" + s + "`" },
+		// rest marks where a call may take arguments the user adds by hand.
+		// It renders a placeholder argument, which no output keeps.
+		"rest": func() string { return ", " + dstutil.RestIdent },
 	}
 }
