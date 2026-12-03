@@ -63,22 +63,23 @@ func getPatterns(cfg *config.Config) ([]string, error) {
 }
 
 // createProcessor creates a new processor with the given configuration.
-func createProcessor(cfg *config.Config, tmpl *template.Template, opts *options) *processor.Processor {
-	registry := config.NewCarrierRegistry(cfg.Carriers.UseDefault())
-	for _, c := range cfg.Carriers.Custom {
-		registry.Register(c)
+func createProcessor(cfg *config.Config, tmpl *template.Template, opts *options) (*processor.Processor, error) {
+	carriers, err := processor.WithCarriers(cfg.Carriers)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load carriers: %w", err)
 	}
 	return processor.New(
-		registry,
+		config.NewCarrierRegistry(),
 		tmpl,
 		cfg.Imports,
+		carriers,
 		processor.WithTest(cfg.Test),
 		processor.WithDryRun(opts.dryRun),
 		processor.WithVerbose(opts.verbose && !opts.silent),
 		processor.WithRemove(opts.remove),
 		processor.WithPackageRegexps(cfg.Packages.Regexps),
 		processor.WithFunctions(cfg.Functions),
-	)
+	), nil
 }
 
 // printHeader prints the ctxweaver execution header.
@@ -156,7 +157,10 @@ func run() error {
 		return fmt.Errorf("failed to parse template: %w", err)
 	}
 
-	proc := createProcessor(cfg, tmpl, opts)
+	proc, err := createProcessor(cfg, tmpl, opts)
+	if err != nil {
+		return err
+	}
 	printHeader(patterns, opts.remove, opts.silent)
 
 	result, err := proc.Process(patterns)

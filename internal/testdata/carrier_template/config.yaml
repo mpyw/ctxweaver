@@ -1,0 +1,13 @@
+template: |
+  {{.CtxVar}}, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}})
+  defer span.End()
+imports:
+  - "go.opentelemetry.io/otel"
+carriers:
+  - package: net/http
+    type: Request
+    accessor: .Context()
+    template: |
+      ctx, span := otel.Tracer({{.PackagePath | quote}}).Start({{.Ctx}}, {{.FuncName | quote}})
+      defer span.End()
+      {{.CtxVar}} = {{.CtxVar}}.WithContext(ctx)

@@ -63,22 +63,19 @@ func (p *Processor) candidateMatchesFilter(decl *dst.FuncDecl) bool {
 	return p.funcFilter.Match(decl.Name.Name, isMethod, token.IsExported(decl.Name.Name))
 }
 
-// candidateFor attempts to match the first parameter of decl against
-// registered carriers. Returns nil if no match is found.
+// candidateFor matches the parameters of decl, in order, against registered
+// carriers, and takes the first that matches. Returns nil if none matches.
 func (p *Processor) candidateFor(decl *dst.FuncDecl) *funcCandidate {
-	if decl.Type == nil || decl.Type.Params == nil || len(decl.Type.Params.List) == 0 {
+	if decl.Type == nil || decl.Type.Params == nil {
 		return nil
 	}
 
-	result := carrier.Match(decl.Type.Params.List[0], p.registry)
-	if result == nil {
-		return nil
+	for _, param := range decl.Type.Params.List {
+		if result := carrier.Match(param, p.registry); result != nil {
+			return &funcCandidate{decl: decl, match: result}
+		}
 	}
-
-	return &funcCandidate{
-		decl:  decl,
-		match: result,
-	}
+	return nil
 }
 
 // collectCandidates traverses the DST file and collects all function candidates
@@ -115,7 +112,12 @@ func (p *Processor) collectCandidates(df *dst.File) []funcCandidate {
 func (p *Processor) processCandidate(c funcCandidate, df *dst.File, pkgPath string) (bool, error) {
 	vars := template.BuildVars(df, c.decl, pkgPath, c.match.Carrier, c.match.VarName)
 
-	rendered, err := p.tmpl.Render(vars)
+	tmpl := p.tmpl
+	if t, ok := p.carrierTmpls[c.match.Carrier.Key()]; ok {
+		tmpl = t
+	}
+
+	rendered, err := tmpl.Render(vars)
 	if err != nil {
 		return false, fmt.Errorf("function %s: %w", c.decl.Name.Name, err)
 	}

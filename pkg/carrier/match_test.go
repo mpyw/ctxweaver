@@ -13,7 +13,7 @@ func TestMatch(t *testing.T) {
 	t.Parallel()
 
 	// Create a test registry with known carriers
-	registry := config.NewCarrierRegistry(true)
+	registry := config.NewCarrierRegistry()
 	registry.Register(config.CarrierDef{
 		Package:  "net/http",
 		Type:     "Request",
