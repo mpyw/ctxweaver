@@ -153,6 +153,7 @@ Validate config changes with `goreleaser check`, and dry-run with `goreleaser re
 | `FullFuncName` | Function name, qualified with the import path (e.g., `github.com/example/myapp/pkg.(*Service).Method`) |
 | `PackageName` | Package name |
 | `PackagePath` | Full import path |
+| `LocalFuncName` | Function name inside its package, with the receiver but not the package (e.g., `(*Service).Method`) |
 | `FuncBaseName` | Function name without package/receiver |
 | `ReceiverType` | Receiver type name (empty if not a method) |
 | `ReceiverVar` | Receiver variable name |

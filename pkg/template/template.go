@@ -23,6 +23,9 @@ type Vars struct {
 	// FullFuncName is the function name qualified with the import path
 	// (e.g., "github.com/example/myapp/pkg.(*Service).Method")
 	FullFuncName string
+	// LocalFuncName is the function name inside its package, without the package
+	// qualifier (e.g., "(*Service).Method", "(*List[...]).Push")
+	LocalFuncName string
 	// PackageName is the package name (e.g., "service")
 	PackageName string
 	// PackagePath is the full import path (e.g., "github.com/example/myapp/pkg/service")

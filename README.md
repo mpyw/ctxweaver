@@ -338,6 +338,7 @@ ctxweaver --no-hooks ./...
 | `{{.CtxParam}}` | `string` | Name of the parameter that is the `context.Context` or its carrier (e.g., `ctx`, `r`) |
 | `{{.FuncName}}` | `string` | Function name, qualified with the package name |
 | `{{.FullFuncName}}` | `string` | Function name, qualified with the import path |
+| `{{.LocalFuncName}}` | `string` | Function name inside its package, with the receiver but not the package (e.g., `(*Service).Method`, `(*List[...]).Push`) |
 | `{{.PackageName}}` | `string` | Package name |
 | `{{.PackagePath}}` | `string` | Full import path of the package |
 | `{{.FuncBaseName}}` | `string` | Function name without package/receiver |
