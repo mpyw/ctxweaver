@@ -1003,8 +1003,9 @@ packages:
 	}
 }
 
-// TestLoadConfig_Examples checks that each provider's example at the root of
-// the repository loads, and that each covers the same carriers.
+// TestLoadConfig_Examples checks that each provider's example under examples/
+// loads, and that each one with carriers covers the same carriers. An example
+// for a framework that traces requests itself, such as Laravel Go, has none.
 func TestLoadConfig_Examples(t *testing.T) {
 	t.Parallel()
 
@@ -1012,8 +1013,8 @@ func TestLoadConfig_Examples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(paths) < 3 {
-		t.Fatalf("found %d examples, want one for each of otel, newrelic and datadog: %v", len(paths), paths)
+	if len(paths) < 4 {
+		t.Fatalf("found %d examples, want one for each of otel, newrelic, datadog and otel-laravel: %v", len(paths), paths)
 	}
 	var want []string
 	for _, path := range paths {
@@ -1025,6 +1026,9 @@ func TestLoadConfig_Examples(t *testing.T) {
 		var keys []string
 		for _, c := range cfg.Carriers {
 			keys = append(keys, c.Key())
+		}
+		if len(keys) == 0 {
+			continue
 		}
 		if want == nil {
 			want = keys

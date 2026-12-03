@@ -1,0 +1,129 @@
+# ctxweaver configuration example for OpenTelemetry on Laravel Go.
+# Copy this file to ctxweaver.yaml in your project root, and customize it.
+
+# Template for the statement to insert at the beginning of context-aware functions.
+# It is used for functions that take a context.Context, and for carriers below
+# that have no template of their own.
+#
+# TIP: For Go text/template syntax guide, see: https://docs.gomplate.ca/syntax/
+#
+# Supports Go text/template syntax with the following variables:
+#   - {{.Ctx}}               : Expression to access context.Context (e.g., "ctx", "c.Request().Context()")
+#   - {{.CtxVar}}            : The variable name of the context carrier (e.g., "ctx", "c")
+#   - {{.FuncName}}          : Function name, qualified with the package name (e.g., "pkg.Func", "pkg.(*Type).Method")
+#   - {{.FullFuncName}}      : Function name, qualified with the import path (e.g., "github.com/user/repo/pkg.Func")
+#   - {{.FuncBaseName}}      : Function name without package/receiver (e.g., "Func", "Method")
+#   - {{.PackageName}}       : Package name (e.g., "pkg")
+#   - {{.PackagePath}}       : Full package path (e.g., "github.com/user/repo/pkg")
+#   - {{.IsMethod}}          : true if the function is a method
+#   - {{.ReceiverType}}      : Receiver type name for methods (e.g., "MyService")
+#   - {{.ReceiverVar}}       : Receiver variable name for methods (e.g., "s")
+#   - {{.IsPointerReceiver}} : true if the receiver is a pointer
+#   - {{.IsGenericFunc}}     : true if the function or method has its own type parameters
+#   - {{.IsGenericReceiver}} : true if the receiver type has type parameters
+#
+# Built-in template functions:
+#   - quote    : Wraps value in double quotes (e.g., {{.FuncName | quote}} -> "pkg.Func")
+#   - backtick : Wraps value in backticks (e.g., {{.FuncName | backtick}} -> `pkg.Func`)
+#   - rest     : Placed right after a call's last argument, keeps arguments added by hand
+#                when ctxweaver updates the statement
+#
+# FuncName format examples:
+#   - Function:                       "service.CreateUser"
+#   - Method (pointer receiver):      "service.(*UserService).GetByID"
+#   - Method (value receiver):        "service.UserService.String"
+#   - Generic function:               "service.Process[...]"
+#   - Generic method (pointer):       "service.(*Registry).Register[...]"
+#   - Generic method (value):         "service.Registry.Lookup[...]"
+#   - Method on generic type (ptr):   "service.(*Container[...]).Get"
+#   - Method on generic type (value): "service.Wrapper[...].Unwrap"
+#   - Generic method on generic type: "service.Container[...].Map[...]"
+#
+# FullFuncName starts with the import path instead of the package name:
+#   - Function:                       "github.com/user/repo/service.CreateUser"
+#   - Method (pointer receiver):      "github.com/user/repo/service.(*UserService).GetByID"
+#
+# Can be specified as:
+#   - Inline string: template: "defer trace({{.Ctx}})"
+#   - File reference: template: { file: ./template.go.tmpl }
+#
+# Laravel Go traces requests, commands, jobs and queries on its own. This adds
+# a span to each of your own functions that take a context.Context, as a child
+# of the span Laravel Go started.
+#
+# ctx, span := ... assigns the new context to the context.Context parameter, so
+# the functions it calls get the span. Attributes such as "user.id", user.ID
+# can be added by hand after the name, in place of {{rest}}.
+template: |
+  {{.CtxVar}}, span := tracing.Start({{.Ctx}}, {{.FuncName | quote}}{{rest}})
+  defer span.End()
+
+# Imports to add when the template is inserted.
+imports:
+  - go.laravel.com/tracing
+
+# Package configuration
+packages:
+  # Package patterns to process.
+  # Uses the same syntax as `go list` (e.g., "./...", "./pkg/...", "github.com/user/repo/...").
+  # Packages given on the command line replace them.
+  patterns:
+    - ./...
+
+  # Regex filters for package import paths (optional)
+  # regexps:
+  #   # Only process packages matching these patterns (empty = process all)
+  #   only:
+  #     - /handler/
+  #     - /service/
+  #   # Skip packages matching these patterns
+  #   omit:
+  #     - /internal/
+  #     - /mock/
+  #     - _test$
+
+# Function filtering configuration (optional)
+# functions:
+#   # Filter by function type (default: all types)
+#   types:
+#     - function  # Top-level functions
+#     - method    # Methods with receivers
+#
+#   # Filter by export scope (default: all scopes)
+#   scopes:
+#     - exported    # Public functions (e.g., GetUser)
+#     - unexported  # Private functions (e.g., parseInput)
+#
+#   # Regex filters for function names (optional)
+#   regexps:
+#     only:
+#       - ^Handle   # Only process functions starting with "Handle"
+#     omit:
+#       - Helper$   # Skip functions ending with "Helper"
+#       - ^test     # Skip functions starting with "test"
+
+# Whether to process test files (*_test.go).
+# --test and --no-test override it.
+test: false
+
+# No carriers: context.Context is the only one this needs.
+#
+# Do not add *web.Request as a carrier. Laravel Go traces each request
+# already, and the template above cannot assign the new context to r. Keep
+# handlers thin, and pass r, which is a context.Context, to your functions.
+
+# Shell commands to run before and after processing.
+# Use --no-hooks to skip hooks (useful for CI).
+hooks:
+  # Commands to run before processing.
+  # Commands are executed sequentially. If any command fails (non-zero exit),
+  # processing is aborted and no files are modified.
+  pre:
+    - go mod tidy
+
+  # Commands to run after processing.
+  # Commands are executed sequentially. If any command fails (non-zero exit),
+  # an error is reported but files have already been modified.
+  post:
+    - gci write .
+    - gofmt -w .

@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"flag"
+	"context"
 	"fmt"
 	"io"
 	"maps"
@@ -12,58 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mpyw/ctxweaver/examples"
+	"github.com/mpyw/ctxweaver/pkg/config"
 	"github.com/mpyw/ctxweaver/pkg/processor"
 )
-
-func TestIsFlagPassed(t *testing.T) {
-	tests := map[string]struct {
-		args     []string
-		flagName string
-		want     bool
-	}{
-		"flag passed": {
-			args:     []string{"-test=true"},
-			flagName: "test",
-			want:     true,
-		},
-		"flag not passed": {
-			args:     []string{},
-			flagName: "test",
-			want:     false,
-		},
-		"different flag passed": {
-			args:     []string{"-verbose"},
-			flagName: "test",
-			want:     false,
-		},
-		"multiple flags, target passed": {
-			args:     []string{"-verbose", "-test"},
-			flagName: "test",
-			want:     true,
-		},
-	}
-
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			// Reset flags for each test
-			flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
-			flag.CommandLine.SetOutput(&bytes.Buffer{}) // Suppress output
-
-			// Define flags
-			var test, verbose bool
-			flag.BoolVar(&test, "test", false, "")
-			flag.BoolVar(&verbose, "verbose", false, "")
-
-			// Parse args
-			_ = flag.CommandLine.Parse(tt.args)
-
-			got := isFlagPassed(tt.flagName)
-			if got != tt.want {
-				t.Errorf("isFlagPassed(%q) = %v, want %v", tt.flagName, got, tt.want)
-			}
-		})
-	}
-}
 
 func TestRunHooks(t *testing.T) {
 	tests := map[string]struct {
@@ -143,7 +95,7 @@ func TestCLI_Integration(t *testing.T) {
 	}
 
 	t.Run("missing config file", func(t *testing.T) {
-		cmd := exec.Command(binPath, "-config", "nonexistent.yaml")
+		cmd := exec.Command(binPath, "--config", "nonexistent.yaml")
 		cmd.Dir = tmpDir
 		out, err := cmd.CombinedOutput()
 		if err == nil {
@@ -155,21 +107,15 @@ func TestCLI_Integration(t *testing.T) {
 	})
 
 	t.Run("help flag", func(t *testing.T) {
-		cmd := exec.Command(binPath, "-help")
-		out, _ := cmd.CombinedOutput()
-		// -help returns exit code 2 but that's ok
-		output := string(out)
-		if !strings.Contains(output, "-config") {
-			t.Errorf("help should mention -config: %s", output)
+		cmd := exec.Command(binPath, "--help")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("--help failed: %v\n%s", err, out)
 		}
-		if !strings.Contains(output, "-test") {
-			t.Errorf("help should mention -test: %s", output)
-		}
-		if !strings.Contains(output, "-remove") {
-			t.Errorf("help should mention -remove: %s", output)
-		}
-		if !strings.Contains(output, "-silent") {
-			t.Errorf("help should mention -silent: %s", output)
+		for _, want := range []string{"apply", "remove", "init", "--config", "--silent", "--verbose", "--no-hooks", "--dry-run", "--[no-]test"} {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("help should mention %s:\n%s", want, out)
+			}
 		}
 	})
 
@@ -207,7 +153,7 @@ func Foo(ctx context.Context) {
 			t.Fatalf("failed to write go.mod: %v", err)
 		}
 
-		cmd := exec.Command(binPath, "-config", configPath, "-silent", "./...")
+		cmd := exec.Command(binPath, "--config", configPath, "--silent", "./...")
 		cmd.Dir = tmpDir
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -217,7 +163,7 @@ func Foo(ctx context.Context) {
 
 	t.Run("dry-run mode", func(t *testing.T) {
 		configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
-		cmd := exec.Command(binPath, "-config", configPath, "-dry-run", "./...")
+		cmd := exec.Command(binPath, "--config", configPath, "--dry-run", "./...")
 		cmd.Dir = tmpDir
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -257,7 +203,7 @@ func Foo(ctx context.Context) {
 			}
 		}
 
-		cmd := exec.Command(binPath, "-config", configPath, "-silent", "./...")
+		cmd := exec.Command(binPath, "--config", configPath, "--silent", "./...")
 		cmd.Dir = dir
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -289,7 +235,7 @@ hooks:
 			t.Fatalf("failed to write config: %v", err)
 		}
 
-		cmd := exec.Command(binPath, "-config", configPath, "-silent", "./...")
+		cmd := exec.Command(binPath, "--config", configPath, "--silent", "./...")
 		cmd.Dir = tmpDir
 		out, err := cmd.CombinedOutput()
 		if err == nil {
@@ -337,16 +283,8 @@ func TestReportResults(t *testing.T) {
 }
 
 func TestRun(t *testing.T) {
-	// Helper to reset flags and set args
-	setup := func(args ...string) {
-		flag.CommandLine = flag.NewFlagSet("ctxweaver", flag.ContinueOnError)
-		flag.CommandLine.SetOutput(&bytes.Buffer{})
-		os.Args = append([]string{"ctxweaver"}, args...)
-	}
-
 	t.Run("config load failure", func(t *testing.T) {
-		setup("-config", "nonexistent.yaml", "-silent")
-		err := run()
+		err := runArgs("--config", "nonexistent.yaml", "--silent")
 		if err == nil {
 			t.Fatal("expected error for missing config")
 		}
@@ -367,8 +305,7 @@ packages:
 			t.Fatalf("failed to write config: %v", err)
 		}
 
-		setup("-config", configPath, "-silent")
-		err := run()
+		err := runArgs("--config", configPath, "--silent")
 		if err == nil {
 			t.Fatal("expected error for missing template")
 		}
@@ -391,8 +328,7 @@ packages:
 			t.Fatalf("failed to write config: %v", err)
 		}
 
-		setup("-config", configPath, "-silent")
-		err := run()
+		err := runArgs("--config", configPath, "--silent")
 		if err == nil {
 			t.Fatal("expected error for invalid template")
 		}
@@ -418,8 +354,7 @@ carriers:
 			t.Fatalf("failed to write config: %v", err)
 		}
 
-		setup("-config", configPath, "-silent")
-		err := run()
+		err := runArgs("--config", configPath, "--silent")
 		if err == nil {
 			t.Fatal("expected error for invalid carrier template")
 		}
@@ -443,8 +378,7 @@ package_files:
 			t.Fatalf("failed to write config: %v", err)
 		}
 
-		setup("-config", configPath, "-silent")
-		err := run()
+		err := runArgs("--config", configPath, "--silent")
 		if err == nil {
 			t.Fatal("expected error for invalid package file template")
 		}
@@ -489,8 +423,7 @@ func Foo(ctx context.Context) {
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-silent")
-		err := run()
+		err := runArgs("--config", configPath, "--silent")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -530,8 +463,7 @@ func Foo(ctx context.Context) {
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-dry-run", "-verbose", "./...")
-		err := run()
+		err := runArgs("--config", configPath, "--dry-run", "--verbose", "./...")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -574,8 +506,7 @@ func Foo(ctx context.Context) {
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-remove", "-silent", "./...")
-		err := run()
+		err := runArgs("remove", "--config", configPath, "--silent", "./...")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -606,8 +537,7 @@ hooks:
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-silent", "./...")
-		err := run()
+		err := runArgs("--config", configPath, "--silent", "./...")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -638,8 +568,7 @@ hooks:
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-no-hooks", "-silent", "./...")
-		err := run()
+		err := runArgs("--config", configPath, "--no-hooks", "--silent", "./...")
 		if err != nil {
 			t.Errorf("unexpected error (no-hooks should skip failing hook): %v", err)
 		}
@@ -670,8 +599,7 @@ hooks:
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-silent", "./...")
-		err := run()
+		err := runArgs("--config", configPath, "--silent", "./...")
 		if err == nil {
 			t.Fatal("expected error for pre hook failure")
 		}
@@ -705,8 +633,7 @@ hooks:
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-silent", "./...")
-		err := run()
+		err := runArgs("--config", configPath, "--silent", "./...")
 		if err == nil {
 			t.Fatal("expected error for post hook failure")
 		}
@@ -738,8 +665,7 @@ test: false
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-test=true", "-silent", "./...")
-		err := run()
+		err := runArgs("--config", configPath, "--test", "--silent", "./...")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -785,8 +711,7 @@ func Handler(r *http.Request) {
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-silent", "./...")
-		err := run()
+		err := runArgs("--config", configPath, "--silent", "./...")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -814,8 +739,7 @@ packages:
 		_ = os.Chdir(tmpDir)
 		defer func() { _ = os.Chdir(oldWd) }()
 
-		setup("-config", configPath, "-silent")
-		err := run()
+		err := runArgs("--config", configPath, "--silent")
 		if err == nil {
 			t.Error("expected error for empty patterns")
 		}
@@ -858,8 +782,7 @@ func Foo(ctx context.Context) {
 		defer func() { _ = os.Chdir(oldWd) }()
 
 		// Without -silent, output will be printed
-		setup("-config", configPath, "./...")
-		err := run()
+		err := runArgs("--config", configPath, "./...")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -899,7 +822,7 @@ test: true
 
 	t.Run("--test=false flag is accepted", func(t *testing.T) {
 		// Just verify the flag is parsed without error
-		cmd := exec.Command(binPath, "-config", configPath, "-silent", "-test=false", "./...")
+		cmd := exec.Command(binPath, "--config", configPath, "--silent", "--no-test", "./...")
 		cmd.Dir = tmpDir
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -908,7 +831,7 @@ test: true
 	})
 
 	t.Run("--test=true flag is accepted", func(t *testing.T) {
-		cmd := exec.Command(binPath, "-config", configPath, "-silent", "-test=true", "./...")
+		cmd := exec.Command(binPath, "--config", configPath, "--silent", "--test", "./...")
 		cmd.Dir = tmpDir
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -918,13 +841,6 @@ test: true
 }
 
 func TestRun_PackageWithSyntaxError(t *testing.T) {
-	// Helper to reset flags and set args
-	setup := func(args ...string) {
-		flag.CommandLine = flag.NewFlagSet("ctxweaver", flag.ContinueOnError)
-		flag.CommandLine.SetOutput(&bytes.Buffer{})
-		os.Args = append([]string{"ctxweaver"}, args...)
-	}
-
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 	config := `template: "defer trace({{.Ctx}})"
@@ -959,8 +875,7 @@ func Foo(ctx context.Context) {
 	_ = os.Chdir(tmpDir)
 	defer func() { _ = os.Chdir(oldWd) }()
 
-	setup("-config", configPath, "-silent", "./...")
-	err := run()
+	err := runArgs("--config", configPath, "--silent", "./...")
 	if err == nil {
 		t.Fatal("expected error for package with syntax error")
 	}
@@ -970,13 +885,6 @@ func Foo(ctx context.Context) {
 }
 
 func TestRun_PackageWithTypeError(t *testing.T) {
-	// Helper to reset flags and set args
-	setup := func(args ...string) {
-		flag.CommandLine = flag.NewFlagSet("ctxweaver", flag.ContinueOnError)
-		flag.CommandLine.SetOutput(&bytes.Buffer{})
-		os.Args = append([]string{"ctxweaver"}, args...)
-	}
-
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "ctxweaver.yaml")
 	config := `template: "defer trace({{.Ctx}})"
@@ -1012,8 +920,7 @@ func Foo(ctx context.Context) {
 	_ = os.Chdir(tmpDir)
 	defer func() { _ = os.Chdir(oldWd) }()
 
-	setup("-config", configPath, "-silent", "./...")
-	err := run()
+	err := runArgs("--config", configPath, "--silent", "./...")
 	if err == nil {
 		t.Fatal("expected error for package with type error")
 	}
@@ -1066,7 +973,7 @@ func TestCLI_LineDirectives(t *testing.T) {
 	// weave runs the binary and returns its stdout.
 	weave := func(t *testing.T, dir string) string {
 		t.Helper()
-		cmd := exec.Command(binPath, "-verbose", "-no-hooks")
+		cmd := exec.Command(binPath, "--verbose", "--no-hooks")
 		cmd.Dir = dir
 		cmd.Env = env
 		var stdout, stderr bytes.Buffer
@@ -1352,10 +1259,10 @@ func TestCLI_DirectiveForms(t *testing.T) {
 						}
 					}
 
-					args := []string{"-no-hooks"}
+					args := []string{"--no-hooks"}
 					action := "weaving"
 					if remove {
-						args = append(args, "-remove")
+						args = append([]string{"remove"}, args...)
 						action = "removing"
 					}
 					cmd := exec.Command(binPath, append(args, "./...")...)
@@ -1420,5 +1327,155 @@ func TestCLI_DirectiveForms(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// runArgs runs the command line with args after the program name.
+func runArgs(args ...string) error {
+	return run(context.Background(), append([]string{"ctxweaver"}, args...))
+}
+
+func TestInit(t *testing.T) {
+	otel, ok := examples.Config("otel")
+	if !ok {
+		t.Fatal("no otel example")
+	}
+	tests := []struct {
+		name string
+		// existing is written to ctxweaver.yaml before the run, when set.
+		existing string
+		args     []string
+		// path is where the config is expected, relative to the directory.
+		path    string
+		want    string
+		wantErr string
+	}{
+		{name: "writes ctxweaver.yaml", args: []string{"init", "otel"}, path: "ctxweaver.yaml", want: string(otel)},
+		{name: "writes where --config says", args: []string{"--config", "conf/tracing.yaml", "init", "otel"}, path: "conf/tracing.yaml", want: string(otel)},
+		{name: "takes --config after the command", args: []string{"init", "--config", "other.yaml", "otel"}, path: "other.yaml", want: string(otel)},
+		{name: "never overwrites a file", existing: "# mine\n", args: []string{"init", "otel"}, path: "ctxweaver.yaml", want: "# mine\n", wantErr: "ctxweaver.yaml already exists"},
+		{name: "rejects an unknown provider", args: []string{"init", "zipkin"}, path: "ctxweaver.yaml", wantErr: `unknown provider "zipkin": choose one of datadog, newrelic, otel, otel-laravel`},
+		{name: "needs a provider", args: []string{"init"}, path: "ctxweaver.yaml", wantErr: "init takes one provider"},
+		{name: "takes one provider", args: []string{"init", "otel", "datadog"}, path: "ctxweaver.yaml", wantErr: "init takes one provider"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, "conf"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if tt.existing != "" {
+				if err := os.WriteFile(filepath.Join(dir, "ctxweaver.yaml"), []byte(tt.existing), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(dir)
+
+			err := runArgs(append([]string{"--silent"}, tt.args...)...)
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("init failed: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("error = %v, want one containing %q", err, tt.wantErr)
+			}
+			got, readErr := os.ReadFile(filepath.Join(dir, tt.path))
+			if tt.want == "" {
+				if readErr == nil {
+					t.Errorf("%s was written:\n%s", tt.path, got)
+				}
+				return
+			}
+			if string(got) != tt.want {
+				t.Errorf("%s =\n%s\nwant:\n%s", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestInit_ExamplesLoad checks that every config init writes loads.
+func TestInit_ExamplesLoad(t *testing.T) {
+	for _, provider := range examples.Providers() {
+		t.Run(provider, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "ctxweaver.yaml")
+			if err := runArgs("--silent", "--config", path, "init", provider); err != nil {
+				t.Fatalf("init failed: %v", err)
+			}
+			if _, err := config.LoadConfig(path); err != nil {
+				t.Errorf("the %s example does not load: %v", provider, err)
+			}
+		})
+	}
+}
+
+// TestCommands checks that apply and remove take their options, and the
+// global ones before or after the command.
+func TestCommands(t *testing.T) {
+	const src = `package test
+
+import "context"
+
+func trace(context.Context) {}
+
+func Foo(ctx context.Context) {
+}
+`
+	const testSrc = `package test
+
+import "context"
+
+func helper(ctx context.Context) {
+}
+`
+	tests := []struct {
+		name string
+		// test is the config's test.
+		test bool
+		args []string
+		// wantWoven tells which files hold the statement after the run.
+		wantWoven map[string]bool
+	}{
+		{name: "apply", args: []string{"apply", "./..."}, wantWoven: map[string]bool{"test.go": true, "test_test.go": false}},
+		{name: "global options after the command", args: []string{"apply", "--silent", "--config", "ctxweaver.yaml", "./..."}, wantWoven: map[string]bool{"test.go": true}},
+		{name: "--dry-run writes nothing", args: []string{"apply", "--dry-run", "./..."}, wantWoven: map[string]bool{"test.go": false}},
+		{name: "-n is --dry-run", args: []string{"apply", "-n", "./..."}, wantWoven: map[string]bool{"test.go": false}},
+		{name: "--test overrides the config", args: []string{"apply", "--test", "./..."}, wantWoven: map[string]bool{"test_test.go": true}},
+		{name: "--no-test overrides the config", test: true, args: []string{"apply", "--no-test", "./..."}, wantWoven: map[string]bool{"test.go": true, "test_test.go": false}},
+		{name: "the config's test without either", test: true, args: []string{"./..."}, wantWoven: map[string]bool{"test_test.go": true}},
+		{name: "remove after apply", args: []string{"remove", "./..."}, wantWoven: map[string]bool{"test.go": false}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			files := map[string]string{
+				"go.mod":         "module test\n\ngo 1.21\n",
+				"ctxweaver.yaml": fmt.Sprintf("template: \"defer trace({{.Ctx}})\"\ntest: %v\npackages:\n  patterns:\n    - ./...\n", tt.test),
+				"test.go":        src,
+				"test_test.go":   testSrc,
+			}
+			for name, content := range files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(dir)
+			if tt.args[0] == "remove" {
+				if err := runArgs("--silent", "--test"); err != nil {
+					t.Fatalf("apply before remove failed: %v", err)
+				}
+			}
+
+			if err := runArgs(append([]string{"--silent"}, tt.args...)...); err != nil {
+				t.Fatalf("run failed: %v", err)
+			}
+			for name, want := range tt.wantWoven {
+				got, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if woven := strings.Contains(string(got), "defer trace(ctx)"); woven != want {
+					t.Errorf("%s woven = %v, want %v:\n%s", name, woven, want, got)
+				}
+			}
+		})
 	}
 }

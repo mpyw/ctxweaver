@@ -218,11 +218,11 @@ Future work could generalize this.
 | Source | Config Field | CLI | Behavior |
 |--------|--------------|-----|----------|
 | Package patterns | `packages.patterns` | positional args | **Override**: CLI args replace config entirely |
-| Test mode | `test` | `-test` | **Override**: Only when flag is explicitly passed |
+| Test mode | `test` | `--test`, `--no-test` | **Override**: Only when one of them is passed |
 
 **Rationale**:
 - Simple mental model: CLI takes precedence
-- Explicit flag detection via `flag.Visit()` for boolean overrides
+- `--test` and `--no-test` say each direction, so "not passed" is never mistaken for `false`
 - No complex merge logic to reason about
 
 ### 11. Package Files
@@ -241,7 +241,7 @@ Future work could generalize this.
 | A package holds the statement when any of its functions does, after the run | The file must exist exactly while code uses it |
 | Functions under `//ctxweaver:skip`, and files held by a directive warning, are read too | They keep their statements, so they still use the file |
 | A normal run never removes the file | A function ctxweaver did not read may still use it, such as one under a filter that changed. An unused package-level variable still compiles |
-| `-remove` removes a file that nothing holds | Nothing woven uses it any more |
+| `ctxweaver remove` removes a file that nothing holds | Nothing woven uses it any more |
 | A file without the header is never written or removed | ctxweaver must not overwrite code that someone wrote |
 | The file is written before the woven file is | goimports reads the other files of the directory. Without the file, it resolves `tracer` to some package named `tracer` in the module cache. This happened with DataDog's `ddtrace/tracer` |
 | A file joins the package itself, unless `external_test_package` is set | Go puts a `_test.go` file in the package itself unless it says `package p_test`. ctxweaver follows Go |
@@ -262,7 +262,7 @@ Future work could generalize this.
 3. Parse template (inline or from file)
 4. Create carrier registry (context.Context + configured carriers)
 5. Compile regex patterns (packages.regexps, functions.regexps)
-6. Run pre-hooks (if not --no-hooks)
+6. Run pre-hooks (unless --no-hooks)
 7. packages.Load(patterns)
 8. For each package:
    a. Check packages.regexps.only (skip if not matching)
@@ -287,8 +287,8 @@ Future work could generalize this.
         * Convert DST → AST
         * Add imports via astutil
         * Format, run goimports, and write
-   d. With -remove, remove each package file that nothing holds any more
-9. Run post-hooks (if not --no-hooks)
+   d. With remove, remove each package file that nothing holds any more
+9. Run post-hooks (unless --no-hooks)
 10. Report results
 ```
 

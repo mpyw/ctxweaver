@@ -154,13 +154,20 @@ packages:
 
 Both templates weave functions that take a `context.Context`. For other types such as `*http.Request`, see [Context Carriers](#context-carriers).
 
-Each provider has a complete example, ready to copy. Each has all options, and a carrier for each common framework:
+Each provider has a complete example, ready to copy. Each has all options. `ctxweaver init <provider>` writes one as your `ctxweaver.yaml`:
 
-| Provider | Example |
-|----------|---------|
-| OpenTelemetry | [`examples/otel.yaml`](./examples/otel.yaml) |
-| New Relic | [`examples/newrelic.yaml`](./examples/newrelic.yaml) |
-| Datadog | [`examples/datadog.yaml`](./examples/datadog.yaml) |
+| Provider | `<provider>` | Example |
+|----------|--------------|---------|
+| OpenTelemetry | `otel` | [`examples/otel.yaml`](./examples/otel.yaml), with a carrier for each common framework |
+| New Relic | `newrelic` | [`examples/newrelic.yaml`](./examples/newrelic.yaml), with a carrier for each common framework |
+| Datadog | `datadog` | [`examples/datadog.yaml`](./examples/datadog.yaml), with a carrier for each common framework |
+| [Laravel Go](https://laravel.com/go/docs/tracing) (OpenTelemetry) | `otel-laravel` | [`examples/otel-laravel.yaml`](./examples/otel-laravel.yaml) |
+
+> [!TIP]
+> Laravel Go traces requests, commands, jobs and queries on its own. ctxweaver adds a span to each of your own functions, as a child of those. Two things to watch:
+>
+> - Do not add `*web.Request` as a carrier. Laravel Go traces each request already, and `r, span := tracing.Start(r, ...)` does not compile. Keep handlers thin, and pass `r` to functions that take a `context.Context`.
+> - A span name of your own, such as a command's `feeds:refresh`, does not follow the function name. Mark its statement with `//ctxweaver:skip`, or ctxweaver renames it.
 
 ### Configuration Options
 
@@ -175,7 +182,7 @@ Each provider has a complete example, ready to copy. Each has all options, and a
 | `functions.scopes` | `[]FuncScope` | | `["exported", "unexported"]` | Enum: `"exported"` \| `"unexported"` |
 | `functions.regexps.only` | `[]string` | | `[]` | Only process functions matching these regex patterns |
 | `functions.regexps.omit` | `[]string` | | `[]` | Skip functions matching these regex patterns |
-| `test` | `bool` | | `false` | Whether to process test files (overridden by `-test` flag) |
+| `test` | `bool` | | `false` | Whether to process test files (overridden by `--test` and `--no-test`) |
 | `carriers` | `[]Carrier` | | `[]` | Types other than `context.Context` that carry a context (see [Context Carriers](#context-carriers)) |
 | `package_files` | `[]PackageFile` | | `[]` | Files written into each package that holds the woven statement (see [Package Files](#package-files)) |
 | `hooks.pre` | `[]string` | | `[]` | Shell commands to run before processing |
@@ -185,7 +192,7 @@ Each provider has a complete example, ready to copy. Each has all options, and a
 > - `template` can be an inline string or an object with `file` key pointing to a template file.
 > - **CLI override behavior:**
 >   - Package patterns (CLI args): **Override** `packages.patterns` when provided
->   - `-test` flag: **Override** `test` config when explicitly passed
+>   - `--test` and `--no-test`: **Override** `test` config when passed
 
 ### Package Filtering
 
@@ -252,38 +259,56 @@ functions:
       - ^setup
 ```
 
-## Flags
+## Commands
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `-config` | `ctxweaver.yaml` | Path to configuration file |
-| `-dry-run` | `false` | Print changes without writing files |
-| `-verbose` | `false` | Print processed files |
-| `-silent` | `false` | Suppress all output except errors |
-| `-test` | `false` | Process test files (`*_test.go`) |
-| `-remove` | `false` | Remove generated statements instead of adding them |
-| `-no-hooks` | `false` | Skip pre/post hooks defined in config |
+```
+ctxweaver [global options] [command [command options]] [packages...]
+```
+
+| Command | Description |
+|---------|-------------|
+| `apply` | Inserts or updates the statements, and writes the [package files](#package-files). `ctxweaver` without a command runs it |
+| `remove` | Removes the statements, and the package files that nothing uses any more |
+| `init <provider>` | Writes the [example](#configuration) of a provider to `ctxweaver.yaml`. It never overwrites a file |
+| `help [command]` | Shows the help of ctxweaver, or of a command |
+
+`[packages...]` are `go list` patterns, such as `./...`. Without them, `packages.patterns` in the config is used.
+
+| Global option | Default | Description |
+|---------------|---------|-------------|
+| `--config`, `-c` | `ctxweaver.yaml` | Path to the config file. `init` writes it there |
+| `--verbose`, `-v` | `false` | Print each file processed |
+| `--silent`, `-s` | `false` | Print nothing but errors and warnings |
+| `--no-hooks` | `false` | Skip the pre and post [hooks](#hooks) of the config |
+
+| Option of `apply` and `remove` | Default | Description |
+|--------------------------------|---------|-------------|
+| `--dry-run`, `-n` | `false` | Print the result without writing files |
+| `--test`, `--no-test` | `test` in the config | Process test files (`*_test.go`), or not |
 
 ### Examples
 
 ```bash
-# Use default config file (ctxweaver.yaml)
+# Write a config for OpenTelemetry
+ctxweaver init otel
+
+# Weave, with ctxweaver.yaml
 ctxweaver ./...
 
-# Use custom config file
-ctxweaver -config=.ctxweaver.yaml ./...
+# Use another config file
+ctxweaver --config .ctxweaver.yaml ./...
 
-# Dry run - preview changes
-ctxweaver -dry-run -verbose ./...
+# Preview the changes
+ctxweaver apply --dry-run --verbose ./...
 
 # Include test files
-ctxweaver -test ./...
+ctxweaver apply --test ./...
 
-# Remove previously inserted statements
-ctxweaver -remove ./...
+# Remove the statements
+ctxweaver remove ./...
 
 # Skip hooks (useful in CI)
-ctxweaver -no-hooks ./...
+ctxweaver --no-hooks ./...
 ```
 
 > [!TIP]
@@ -293,7 +318,7 @@ ctxweaver -no-hooks ./...
 > To cleanly refresh all statements after a template change:
 > ```bash
 > # Step 1: Remove with the OLD template still in config
-> ctxweaver -remove ./...
+> ctxweaver remove ./...
 >
 > # Step 2: Update your template in ctxweaver.yaml
 >
@@ -585,9 +610,6 @@ c.Context = ctx
 > [!WARNING]
 > Echo, Gin and Fiber share the carrier with the framework. A write-back changes it for the middleware that runs after the handler returns. That middleware then sees the ended span as the current one. Leave HTTP request spans to middleware such as [`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp), and weave only the functions the handlers call.
 
-> [!NOTE]
-> Laravel Go's `*web.Request` needs no carrier. Laravel Go traces each request already. See [ctxweaver for Laravel Go users](./docs/LARAVEL_GO.md).
-
 ## Package Files
 
 The OpenTelemetry idiom keeps one tracer per package, in a package-level variable. The templates in this README call `tracer.Start(...)` for that reason. `package_files` writes the variable into each package that holds the woven statement:
@@ -633,7 +655,7 @@ ctxweaver decides on each package from the files as they are after the run:
 | The package | ctxweaver |
 |-------------|-----------|
 | Holds the statement | Writes its files, or leaves each one that is up to date |
-| Holds no statement | Leaves the files as they are. With `-remove`, removes them |
+| Holds no statement | Leaves the files as they are. `ctxweaver remove` removes them |
 | Has a file of that name that ctxweaver did not write | Reports an error, and leaves the file |
 
 A package holds the statement when any of its functions does. That includes the functions ctxweaver leaves unchanged, such as one with [`//ctxweaver:skip`](#ctxweaverskip).
@@ -675,7 +697,7 @@ ctxweaver warns when a package holds the statement, but none of the files would 
 > ctxweaver writes the package files before the woven files. `goimports` then finds `tracer` in the package, so it adds no import for it.
 
 > [!WARNING]
-> A template with a different structure does not match the statements of the old one. Switching from `otel.Tracer(...).Start(...)` to `tracer.Start(...)` inserts a second statement. Run `-remove` with the old config first, then weave with the new one.
+> A template with a different structure does not match the statements of the old one. Switching from `otel.Tracer(...).Start(...)` to `tracer.Start(...)` inserts a second statement. Run `ctxweaver remove` with the old config first, then weave with the new one.
 
 ## Directives
 
@@ -791,12 +813,11 @@ Commands run sequentially after processing. If any command fails, an error is re
 >     - golangci-lint run --fix ./...
 > ```
 
-Use the `-no-hooks` flag to skip hooks (useful for CI or when running ctxweaver as part of a larger pipeline).
+Use the `--no-hooks` option to skip hooks (useful for CI or when running ctxweaver as part of a larger pipeline).
 
 ## Documentation
 
 - [Architecture](./docs/ARCHITECTURE.md) - Technical specification and design decisions
-- [ctxweaver for Laravel Go users](./docs/LARAVEL_GO.md) - Configuration for Laravel Go tracing
 - [AGENTS.md](./AGENTS.md) - Repository instructions for contributors and coding agents
 
 ## Development
@@ -809,7 +830,7 @@ go test ./...
 go build -o bin/ctxweaver ./cmd/ctxweaver
 
 # Run on a project
-./bin/ctxweaver -config=ctxweaver.yaml ./...
+./bin/ctxweaver --config ctxweaver.yaml ./...
 ```
 
 ## Why ctxweaver?
@@ -823,8 +844,8 @@ For Go instrumentation, there are two main approaches: **compile-time instrument
 | Comment preservation | Yes ([DST](https://github.com/dave/dst)) | N/A (no source modification) |
 | Vendor lock-in | None (template-based) | Datadog by default |
 | Custom templates | Full control via Go templates | Limited (`//dd:span` directive) |
-| Framework support | Built-in (Echo, Gin, Fiber, etc.) | Via integrations |
-| Reversibility | `ctxweaver -remove` | Remove toolchain config |
+| Framework support | Carriers in the config (Echo, Gin, Fiber, etc.) | Via integrations |
+| Reversibility | `ctxweaver remove` | Remove toolchain config |
 | Git diff | Visible changes | No source changes |
 
 ### When to Choose ctxweaver

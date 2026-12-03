@@ -65,7 +65,7 @@ imports:
 packages:
   # Package patterns to process.
   # Uses the same syntax as `go list` (e.g., "./...", "./pkg/...", "github.com/user/repo/...").
-  # Can be overridden by command-line arguments.
+  # Packages given on the command line replace them.
   patterns:
     - ./...
 
@@ -102,7 +102,7 @@ packages:
 #       - ^test     # Skip functions starting with "test"
 
 # Whether to process test files (*_test.go).
-# Can be overridden by --test flag.
+# --test and --no-test override it.
 test: false
 
 # Context carriers: types other than context.Context that carry a context.
@@ -150,7 +150,7 @@ carriers:
     accessor: .Context
 
 # Shell commands to run before and after processing.
-# Use --no-hooks flag to skip hooks (useful for CI).
+# Use --no-hooks to skip hooks (useful for CI).
 hooks:
   # Commands to run before processing.
   # Commands are executed sequentially. If any command fails (non-zero exit),
