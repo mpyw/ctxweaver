@@ -15,15 +15,15 @@ import (
 	"github.com/mpyw/ctxweaver/pkg/template"
 )
 
-// testCase represents a single test case discovered from testdata.
-type testCase struct {
+// processorCase represents a single test case discovered from testdata.
+type processorCase struct {
 	name      string
 	hasAfter  bool
 	hasBefore bool
 }
 
-// testConfig holds test-specific configuration from config.yaml.
-type testConfig struct {
+// processorConfig holds test-specific configuration from config.yaml.
+type processorConfig struct {
 	Template   string              `yaml:"template"`
 	Imports    []string            `yaml:"imports"`
 	Carriers   []config.CarrierDef `yaml:"carriers"`
@@ -31,7 +31,7 @@ type testConfig struct {
 }
 
 // newTestProcessor builds a processor from a case's config, as the CLI does.
-func newTestProcessor(t *testing.T, cfg testConfig, opts ...processor.Option) *processor.Processor {
+func newTestProcessor(t *testing.T, cfg processorConfig, opts ...processor.Option) *processor.Processor {
 	t.Helper()
 
 	tmpl, err := template.Parse(cfg.Template)
@@ -45,38 +45,38 @@ func newTestProcessor(t *testing.T, cfg testConfig, opts ...processor.Option) *p
 	return processor.New(config.NewCarrierRegistry(), tmpl, cfg.Imports, append([]processor.Option{carriers}, opts...)...)
 }
 
-// defaultConfig returns the default newrelic template config.
-func defaultConfig() testConfig {
-	return testConfig{
+// defaultProcessorConfig returns the default newrelic template config.
+func defaultProcessorConfig() processorConfig {
+	return processorConfig{
 		Template: `defer newrelic.FromContext({{.CtxParam}}).StartSegment({{.FuncName | quote}}).End()`,
 		Imports:  []string{"github.com/newrelic/go-agent/v3/newrelic"},
 	}
 }
 
-// loadTestConfig loads config.yaml from dir or returns default.
-func loadTestConfig(dir string) testConfig {
+// loadProcessorConfig loads config.yaml from dir or returns default.
+func loadProcessorConfig(dir string) processorConfig {
 	configPath := filepath.Join(dir, "config.yaml")
 	data, err := os.ReadFile(configPath)
 	if err != nil {
-		return defaultConfig()
+		return defaultProcessorConfig()
 	}
 
-	var cfg testConfig
+	var cfg processorConfig
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		return defaultConfig()
+		return defaultProcessorConfig()
 	}
 	// Fill in defaults for missing fields
 	if cfg.Template == "" {
-		cfg.Template = defaultConfig().Template
+		cfg.Template = defaultProcessorConfig().Template
 	}
 	if len(cfg.Imports) == 0 {
-		cfg.Imports = defaultConfig().Imports
+		cfg.Imports = defaultProcessorConfig().Imports
 	}
 	return cfg
 }
 
 // discoverTestCases discovers all test cases from testdata directory.
-func discoverTestCases(t *testing.T, testdataRoot string) []testCase {
+func discoverProcessorCases(t *testing.T, testdataRoot string) []processorCase {
 	t.Helper()
 
 	entries, err := os.ReadDir(testdataRoot)
@@ -84,7 +84,7 @@ func discoverTestCases(t *testing.T, testdataRoot string) []testCase {
 		t.Fatalf("failed to read testdata: %v", err)
 	}
 
-	var cases []testCase
+	var cases []processorCase
 
 	for _, entry := range entries {
 		if !entry.IsDir() || entry.Name() == "_stubs" {
@@ -109,7 +109,7 @@ func discoverTestCases(t *testing.T, testdataRoot string) []testCase {
 
 		if hasBefore {
 			// Single test case
-			cases = append(cases, testCase{
+			cases = append(cases, processorCase{
 				name:      entry.Name(),
 				hasBefore: true,
 				hasAfter:  hasAfter,
@@ -120,7 +120,7 @@ func discoverTestCases(t *testing.T, testdataRoot string) []testCase {
 				if !sub.IsDir() {
 					continue
 				}
-				cases = append(cases, testCase{
+				cases = append(cases, processorCase{
 					name:      entry.Name() + "/" + sub.Name(),
 					hasBefore: true,
 					hasAfter:  true, // nested cases should have both
@@ -131,8 +131,8 @@ func discoverTestCases(t *testing.T, testdataRoot string) []testCase {
 	return cases
 }
 
-// copyDir recursively copies a directory tree, with optional exclusions.
-func copyDir(src, dst string, exclude map[string]bool) error {
+// copyProcessorTestdata recursively copies a directory tree, with optional exclusions.
+func copyProcessorTestdata(src, dst string, exclude map[string]bool) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -162,14 +162,14 @@ func copyDir(src, dst string, exclude map[string]bool) error {
 	})
 }
 
-// setupOpts configures setupTestdataModule behavior.
-type setupOpts struct {
+// processorCaseOpts configures setupProcessorCase behavior.
+type processorCaseOpts struct {
 	forRemove bool // if true, use after.go as input for remove testing
 }
 
-// setupTestdataModule prepares a testdata case for Process-based testing.
+// setupProcessorCase prepares a testdata case for Process-based testing.
 // It copies _stubs and the case directory to a temp location.
-func setupTestdataModule(t *testing.T, testdataRoot, caseName string, opts setupOpts) string {
+func setupProcessorCase(t *testing.T, testdataRoot, caseName string, opts processorCaseOpts) string {
 	t.Helper()
 	tmpDir := t.TempDir()
 
@@ -179,7 +179,7 @@ func setupTestdataModule(t *testing.T, testdataRoot, caseName string, opts setup
 	// Copy _stubs directory
 	stubsSrc := filepath.Join(testdataRoot, "_stubs")
 	stubsDst := filepath.Join(tmpDir, "_stubs")
-	if err := copyDir(stubsSrc, stubsDst, nil); err != nil {
+	if err := copyProcessorTestdata(stubsSrc, stubsDst, nil); err != nil {
 		t.Fatalf("failed to copy _stubs: %v", err)
 	}
 
@@ -217,7 +217,7 @@ func setupTestdataModule(t *testing.T, testdataRoot, caseName string, opts setup
 			"after.go":    true,
 			"config.yaml": true,
 		}
-		if err := copyDir(caseSrc, caseDst, exclude); err != nil {
+		if err := copyProcessorTestdata(caseSrc, caseDst, exclude); err != nil {
 			t.Fatalf("failed to copy case %s: %v", caseName, err)
 		}
 
@@ -244,17 +244,17 @@ func TestInsertion(t *testing.T) {
 		t.Fatalf("failed to get absolute path: %v", err)
 	}
 
-	cases := discoverTestCases(t, testdataRoot)
+	cases := discoverProcessorCases(t, testdataRoot)
 	for _, tc := range cases {
 		if !tc.hasAfter {
 			// Skip cases without after.go (idempotency only)
 			continue
 		}
-		runInsertionTest(t, testdataRoot, tc.name)
+		runProcessorInsertion(t, testdataRoot, tc.name)
 	}
 }
 
-func runInsertionTest(t *testing.T, testdataRoot, caseName string) {
+func runProcessorInsertion(t *testing.T, testdataRoot, caseName string) {
 	t.Run(caseName, func(t *testing.T) {
 		origDir := filepath.Join(testdataRoot, caseName)
 
@@ -271,8 +271,8 @@ func runInsertionTest(t *testing.T, testdataRoot, caseName string) {
 			t.Fatalf("failed to read after.go: %v", err)
 		}
 
-		cfg := loadTestConfig(origDir)
-		caseDir := setupTestdataModule(t, testdataRoot, caseName, setupOpts{})
+		cfg := loadProcessorConfig(origDir)
+		caseDir := setupProcessorCase(t, testdataRoot, caseName, processorCaseOpts{})
 
 		proc := newTestProcessor(t, cfg)
 
@@ -305,16 +305,16 @@ func TestRemove(t *testing.T) {
 		t.Fatalf("failed to get absolute path: %v", err)
 	}
 
-	cases := discoverTestCases(t, testdataRoot)
+	cases := discoverProcessorCases(t, testdataRoot)
 	for _, tc := range cases {
 		if !tc.hasAfter {
 			continue
 		}
-		runRemoveTest(t, testdataRoot, tc.name)
+		runProcessorRemoval(t, testdataRoot, tc.name)
 	}
 }
 
-func runRemoveTest(t *testing.T, testdataRoot, caseName string) {
+func runProcessorRemoval(t *testing.T, testdataRoot, caseName string) {
 	t.Run(caseName, func(t *testing.T) {
 		origDir := filepath.Join(testdataRoot, caseName)
 
@@ -325,7 +325,7 @@ func runRemoveTest(t *testing.T, testdataRoot, caseName string) {
 			return
 		}
 
-		cfg := loadTestConfig(origDir)
+		cfg := loadProcessorConfig(origDir)
 		if cfg.SkipRemove {
 			t.Skip("skip_remove is set in config.yaml")
 			return
@@ -337,7 +337,7 @@ func runRemoveTest(t *testing.T, testdataRoot, caseName string) {
 			t.Fatalf("failed to read before.go: %v", err)
 		}
 
-		caseDir := setupTestdataModule(t, testdataRoot, caseName, setupOpts{forRemove: true})
+		caseDir := setupProcessorCase(t, testdataRoot, caseName, processorCaseOpts{forRemove: true})
 
 		proc := newTestProcessor(t, cfg, processor.WithRemove(true))
 
@@ -369,13 +369,13 @@ func TestIdempotency(t *testing.T) {
 		t.Fatalf("failed to get absolute path: %v", err)
 	}
 
-	cases := discoverTestCases(t, testdataRoot)
+	cases := discoverProcessorCases(t, testdataRoot)
 	for _, tc := range cases {
-		runIdempotencyTest(t, testdataRoot, tc.name)
+		runProcessorIdempotency(t, testdataRoot, tc.name)
 	}
 }
 
-func runIdempotencyTest(t *testing.T, testdataRoot, caseName string) {
+func runProcessorIdempotency(t *testing.T, testdataRoot, caseName string) {
 	t.Run(caseName, func(t *testing.T) {
 		origDir := filepath.Join(testdataRoot, caseName)
 
@@ -386,8 +386,8 @@ func runIdempotencyTest(t *testing.T, testdataRoot, caseName string) {
 			return
 		}
 
-		cfg := loadTestConfig(origDir)
-		caseDir := setupTestdataModule(t, testdataRoot, caseName, setupOpts{})
+		cfg := loadProcessorConfig(origDir)
+		caseDir := setupProcessorCase(t, testdataRoot, caseName, processorCaseOpts{})
 
 		proc := newTestProcessor(t, cfg)
 
